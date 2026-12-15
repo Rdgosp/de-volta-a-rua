@@ -157,6 +157,22 @@ describe('salvamento', () => {
     expect(s.lastReport.warning).toBeTruthy();
   });
 
+  it('versão de teste copia o progresso da estável sem nunca escrever nele', () => {
+    const store = new MemoryStorageAdapter();
+    const stable = new SaveManager(store);
+    stable.update((p) => (p.coins = 999));
+    const stableText = store.read(SAVE_KEY);
+    // simula a experimental: chave própria vazia, importando da chave da estável
+    const own = new MemoryStorageAdapter();
+    own.write('estavel', stableText!);
+    const x = new SaveManager(own, undefined, 'estavel');
+    expect(x.lastReport.source).toBe('imported');
+    expect(x.profile.coins).toBe(999);
+    x.update((p) => (p.coins = 5));
+    expect(own.read('estavel')).toBe(stableText);
+    expect(new SaveManager(own, undefined, 'estavel').lastReport.source).toBe('save');
+  });
+
   it('save corrompido cai para a cópia de segurança', () => {
     const store = new MemoryStorageAdapter();
     const s = new SaveManager(store);

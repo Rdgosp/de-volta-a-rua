@@ -2,6 +2,10 @@
 const CACHE = __CACHE_VERSION__;
 const PRECACHE = __PRECACHE__;
 const BASE = __BASE__;
+const PREFIX = __CACHE_PREFIX__;
+/** A versão experimental mora em BASE + 'v02/' e tem o próprio service worker: esta não interfere. */
+const EXPERIMENTAL_PATH = new URL(BASE + 'v02/', self.location.origin).pathname;
+const IS_EXPERIMENTAL = BASE.endsWith('/v02/');
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -21,7 +25,7 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       // Remove apenas caches de versões antigas deste jogo. O progresso fica no localStorage e não é tocado.
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('dvr-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -31,6 +35,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (!IS_EXPERIMENTAL && url.pathname.startsWith(EXPERIMENTAL_PATH)) return;
 
   // Páginas: rede primeiro (pega atualização), cache se estiver offline.
   if (req.mode === 'navigate') {
