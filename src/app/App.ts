@@ -73,6 +73,7 @@ export class App {
     window.addEventListener('pointerdown', unlock, { once: true, capture: true });
     window.addEventListener('keydown', unlock, { once: true, capture: true });
     if (!this.save.persistent) window.setTimeout(() => toast('Armazenamento bloqueado: o progresso não será salvo neste navegador.', 'bad', 5000), 600);
+    else if (rep.source === 'imported') window.setTimeout(() => toast('Versão de teste: começamos com o seu progresso da versão normal. O que acontecer aqui não muda a outra.', 'info', 5000), 600);
     else if (rep.source === 'backup') window.setTimeout(() => toast('Recuperamos seu progresso de uma cópia de segurança.', 'info', 4000), 600);
   }
 

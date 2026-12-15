@@ -1,22 +1,34 @@
+# Publica as DUAS versões no mesmo GitHub Pages:
+#   /de-volta-a-rua/       ← branch main (versão estável)
+#   /de-volta-a-rua/v02/   ← branch v0.2-pov (experiência 3D em teste)
+# O deploy roda sempre a partir da main (única branch liberada no ambiente github-pages).
+# Um push na v0.2-pov só testa a branch e pede um novo deploy à main.
+# Este arquivo deve ser igual nas duas branches.
 name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, v0.2-pov]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  EXPERIMENTAL_BRANCH: v0.2-pov
+
 jobs:
-  build:
+  # Push na branch experimental: verifica e pede o deploy combinado à main.
+  request-deploy:
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,18 +38,67 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx vitest run
-      - name: Build
-        run: npx vite build
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
+          CI: '1'
+      - name: Pede o deploy combinado
+        run: gh workflow run deploy.yml --ref main -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
-  e2e:
+  build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: stable
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPERIMENTAL_BRANCH }}
+          path: experimental
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Estável — verifica e builda
+        working-directory: stable
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx vitest run
+          npx vite build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+      - name: Experimental — verifica e builda em /v02/
+        working-directory: experimental
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx vitest run
+          npx vite build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/v02/
+          DVR_CHANNEL: experimental
+      - name: Junta as duas
+        run: |
+          mkdir -p stable/dist/v02
+          cp -r experimental/dist/. stable/dist/v02/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: stable/dist
+
+  e2e:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        ref: [main, v0.2-pov]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
@@ -50,13 +111,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.ref }}
           path: playwright-report
           retention-days: 7
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: [build, e2e]
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

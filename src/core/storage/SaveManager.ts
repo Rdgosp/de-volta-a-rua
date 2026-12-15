@@ -1,11 +1,18 @@
 import type { PlayerProfile, StorageAdapter } from '../contracts';
 import { createDefaultProfile, migrate, SAVE_VERSION, type SaveFile } from './saveSchema';
 
-export const SAVE_KEY = 'dvr.save';
-export const BACKUP_KEY = 'dvr.save.backup';
+/**
+ * A versão experimental (v0.2, publicada em /v02/) divide o mesmo domínio com a estável.
+ * Para nunca mexer no progresso da estável, ela grava em chaves próprias e, na primeira
+ * abertura, só LÊ o save da estável para começar com o mesmo progresso.
+ */
+const EXPERIMENTAL = typeof __CHANNEL__ !== 'undefined' && __CHANNEL__ === 'experimental';
+export const STABLE_SAVE_KEY = 'dvr.save';
+export const SAVE_KEY = EXPERIMENTAL ? 'dvr.x.save' : STABLE_SAVE_KEY;
+export const BACKUP_KEY = `${SAVE_KEY}.backup`;
 
 export interface LoadReport {
-  source: 'save' | 'backup' | 'new';
+  source: 'save' | 'backup' | 'imported' | 'new';
   warning?: string;
 }
 
@@ -21,7 +28,12 @@ export class SaveManager {
   persistent: boolean;
   private listeners = new Set<(p: PlayerProfile) => void>();
 
-  constructor(private storage: StorageAdapter, fallback?: StorageAdapter) {
+  constructor(
+    private storage: StorageAdapter,
+    fallback?: StorageAdapter,
+    /** Chave de onde copiar o progresso quando ainda não há save próprio (somente leitura). */
+    private importFrom: string | null = EXPERIMENTAL ? STABLE_SAVE_KEY : null,
+  ) {
     this.persistent = storage.available();
     if (!this.persistent && fallback) this.storage = fallback;
     this.profile = this.load();
@@ -42,7 +54,7 @@ export class SaveManager {
         return p;
       }
     } catch (e) {
-      if (primary) this.storage.write('dvr.save.corrupt', primary);
+      if (primary) this.storage.write(`${SAVE_KEY}.corrupt`, primary);
       this.lastReport = { source: 'backup', warning: `Save principal inválido: ${(e as Error).message}` };
     }
     try {
@@ -53,6 +65,19 @@ export class SaveManager {
       }
     } catch {
       /* segue para perfil novo */
+    }
+    if (this.importFrom && this.importFrom !== SAVE_KEY) {
+      try {
+        const imported = this.parse(this.storage.read(this.importFrom));
+        if (imported) {
+          this.lastReport = { source: 'imported', warning: this.lastReport.warning };
+          this.profile = imported;
+          this.writeNow(imported); // grava só na chave própria
+          return imported;
+        }
+      } catch {
+        /* save da estável ilegível: segue para perfil novo, sem tocar nele */
+      }
     }
     this.lastReport = { source: 'new', warning: this.lastReport.warning };
     const fresh = createDefaultProfile();
