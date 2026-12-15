@@ -14,4 +14,5 @@ Primeiro protótipo jogável.
 - PWA: manifesto, ícones, service worker, offline, atualização sem perda de dados.
 - Save versionado com migração, backup, exportação/importação.
 - Painel `?debug=1`.
-- 42 testes unitários, 21 testes de interface em 3 tamanhos de tela.
+- 42 testes unitários, 21 testes de interface em 3 tamanhos de tela, teste da URL pública (`npm run test:live`).
+- Publicado em https://rdgosp.github.io/de-volta-a-rua/

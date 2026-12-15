@@ -31,7 +31,7 @@ O token usado na primeira publicação não tinha a permissão `workflow`, entã
 com o build gerado localmente:
 
 ```bash
-BASE_PATH=/de-volta-a-rua/ npm run build
+MSYS_NO_PATHCONV=1 BASE_PATH=/de-volta-a-rua/ npm run build   # no Git Bash do Windows
 # copiar dist/ + arquivo vazio .nojekyll para a branch gh-pages e enviar
 ```
 

@@ -8,3 +8,4 @@ playwright-report
 dist-e2e
 playwright-report
 .claude/
+e2e-live/*.png

@@ -10,6 +10,8 @@ A v0.1 tem **uma** brincadeira: **Bolinha de Gude — Triângulo Arcade V1**, co
 - 5 bolinhas com Potência / Precisão / Controle, loja com Tostões, melhorias, XP, nível e maestria.
 - Funciona offline (PWA), salva no aparelho, sem cobrança, sem anúncios, sem caixa de recompensa.
 
+**Jogar:** https://rdgosp.github.io/de-volta-a-rua/
+
 ## Rodar localmente
 
 Requer Node 22 ou mais novo.

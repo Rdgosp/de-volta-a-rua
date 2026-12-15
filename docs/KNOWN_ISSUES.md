@@ -16,3 +16,11 @@
 ## A acompanhar
 - Sensibilidade do estilingue em telas muito pequenas (320 px): ok na emulação; confirmar com o dedo.
 - Desempenho em aparelhos antigos (em tiros fortes a física divide cada passo em até 24 sub-passos para não atravessar bolinhas).
+
+## Publicação (v0.1)
+- URL pública verificada em 2026-12-15: https://rdgosp.github.io/de-volta-a-rua/ — home, service worker,
+  recarga offline e partida guiada passaram (`npm run test:live`, Chromium com perfil Pixel 7 emulado).
+- O painel de navegador embutido do app Claude não registra service workers de sites remotos
+  ("unknown error when fetching the script"); em Chromium normal funciona. Não é problema do jogo.
+- Publicado pela branch `gh-pages` (sem Actions) até o token ganhar a permissão `workflow` — ver DEPLOYMENT.md.
+- Ao gerar o build no Git Bash do Windows, use `MSYS_NO_PATHCONV=1`, senão `BASE_PATH` vira um caminho do Windows.

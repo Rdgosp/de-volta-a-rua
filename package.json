@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "icons": "node scripts/gen-icons.mjs"
+    "icons": "node scripts/gen-icons.mjs",
+    "test:live": "playwright test -c e2e-live/playwright.live.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
