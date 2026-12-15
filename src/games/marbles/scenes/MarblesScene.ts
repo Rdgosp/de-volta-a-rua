@@ -347,7 +347,9 @@ export class MarblesScene implements GameSession {
     this.updateHud(true);
     if (msg) this.banner(msg, 1200);
     if (this.humanTurn) {
-      this.hint(m.canPlace ? 'Toque na linha para mudar de lugar · puxe a bolinha para trás' : 'Puxe para trás e solte para lançar');
+      const pov = this.view?.kind === '3d';
+      if (pov) this.hint(m.canPlace ? 'Deslize para mudar de lugar · segure a mão e puxe para baixo' : 'Segure a mão, puxe para baixo e solte');
+      else this.hint(m.canPlace ? 'Toque na linha para mudar de lugar · puxe a bolinha para trás' : 'Puxe para trás e solte para lançar');
       this.maybeCoach();
     } else {
       const persona = BOT_PERSONAS[m.current.difficulty ?? 'normal'];
