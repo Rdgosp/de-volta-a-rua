@@ -8,7 +8,8 @@
 | Offline | Playwright: SW controla a página, rede desligada, recarrega e navega | passando |
 | Manual | Navegador embutido emulando 375×812 e 320×568: partida guiada, tiro, vez do bot, resultado, recarga, loja | ok |
 
-**Nenhum aparelho físico foi testado até aqui.** Os testes acima são emulação de tamanho e toque no Chromium.
+**Aparelho físico:** o proprietário relatou ter jogado a v0.1 publicada no celular (aparelho, sistema e navegador não informados).
+Os demais testes acima são emulação de tamanho e toque no Chromium. A IA não testou em aparelho físico.
 
 ## Roteiro para aparelho real
 1. Abrir a URL pública no Chrome (Android) e no Safari (iOS).

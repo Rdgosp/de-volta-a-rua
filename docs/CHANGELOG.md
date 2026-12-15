@@ -16,3 +16,5 @@ Primeiro protótipo jogável.
 - Painel `?debug=1`.
 - 42 testes unitários, 21 testes de interface em 3 tamanhos de tela, teste da URL pública (`npm run test:live`).
 - Publicado em https://rdgosp.github.io/de-volta-a-rua/
+- Testado pelo proprietário em celular (relato; detalhes do aparelho não informados).
+- Marcado como versão estável `v0.1.0` no Git antes do início da v0.2.
