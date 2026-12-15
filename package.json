@@ -1,0 +1,24 @@
+{
+  "name": "de-volta-a-rua",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "DE VOLTA À RUA — Quando a rua era o nosso mundo. Plataforma de brincadeiras de rua brasileiras.",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "icons": "node scripts/gen-icons.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

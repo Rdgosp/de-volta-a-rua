@@ -1,0 +1,10 @@
+node_modules
+dist
+test-results
+playwright-report
+*.log
+.DS_Store
+.env*
+dist-e2e
+playwright-report
+.claude/
