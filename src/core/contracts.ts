@@ -87,7 +87,22 @@ export interface PlayerSettings extends AudioSettings {
   difficulty: Difficulty;
   rulesetId: string;
   reducedEffects: boolean;
+  /** v0.2 — visualização da partida: POV 3D ou vista de cima 2D (campos aditivos; o save da v0.1 continua válido). */
+  view: ViewMode;
+  quality: GraphicsQuality;
+  /** Sensibilidade da câmera/mira (0.5–2). */
+  cameraSensitivity: number;
+  /** Movimentos automáticos de câmera: completos, reduzidos ou desligados. */
+  cameraEffects: CameraEffects;
+  /** Mão usada para lançar na vista 3D. */
+  handedness: 'right' | 'left';
+  /** Tom de pele da mão (índice da paleta em pov/hands.ts, 0–4). */
+  skinTone: number;
 }
+
+export type ViewMode = '3d' | '2d';
+export type GraphicsQuality = 'auto' | 'low' | 'medium' | 'high';
+export type CameraEffects = 'full' | 'reduced' | 'off';
 
 export interface PlayerProfile {
   localId: string;

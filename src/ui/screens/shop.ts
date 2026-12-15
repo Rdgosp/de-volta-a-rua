@@ -103,7 +103,40 @@ export function shopScreen(app: App, initialTab: 'shop' | 'inventory'): Screen {
 
   // ---------- detalhe ----------
   let sheet: HTMLElement | null = null;
+  let stop3d: (() => void) | null = null;
+  /** Bolinha grande; o botão “3D” carrega a prévia tridimensional só quando pedido. */
+  const preview3d = (look: string): HTMLElement => {
+    // redesenho do detalhe: libera a prévia anterior (nunca mais de um renderizador)
+    stop3d?.();
+    stop3d = null;
+    const box = h('div', { class: 'preview-3d-box' }, marblePreview(look, 40, 'big'));
+    const btn = h(
+      'button',
+      {
+        class: 'chip-3d',
+        'data-testid': 'preview-3d',
+        'aria-label': 'Ver a bolinha em 3D',
+        onclick: async () => {
+          app.click();
+          btn.disabled = true;
+          try {
+            const mod = await import('../../games/marbles/pov/marblePreview3d');
+            stop3d?.();
+            box.replaceChildren();
+            stop3d = mod.mountMarblePreview(box, look);
+          } catch {
+            btn.disabled = false;
+            toast('Não deu para abrir a vista 3D neste aparelho.', 'bad');
+          }
+        },
+      },
+      '3D',
+    ) as HTMLButtonElement;
+    return h('div', { class: 'preview-3d' }, box, btn);
+  };
   const closeDetail = () => {
+    stop3d?.();
+    stop3d = null;
     sheet?.classList.remove('show');
     const s = sheet;
     window.setTimeout(() => s?.remove(), 200);
@@ -242,7 +275,7 @@ export function shopScreen(app: App, initialTab: 'shop' | 'inventory'): Screen {
         h(
           'div',
           { class: 'detail-head' },
-          marblePreview(m.look, 40, 'big'),
+          preview3d(m.look),
           h(
             'div',
             {},

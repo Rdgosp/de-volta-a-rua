@@ -34,3 +34,18 @@ A branch `gh-pages` ficou do primeiro envio manual e serve de reserva: para volt
 `MSYS_NO_PATHCONV=1 BASE_PATH=/de-volta-a-rua/ npm run build` (sem `MSYS_NO_PATHCONV`, `BASE_PATH` vira caminho do Windows).
 
 Conferir a URL publicada: `npm run test:live`.
+
+## Duas versões no mesmo site (desde a v0.2)
+| Endereço | Branch | Build |
+|---|---|---|
+| `/de-volta-a-rua/` | `main` | `BASE_PATH=/de-volta-a-rua/` |
+| `/de-volta-a-rua/v02/` | `v0.2-pov` | `BASE_PATH=/de-volta-a-rua/v02/ DVR_CHANNEL=experimental` |
+
+- O workflow (`deploy.yml`, igual nas duas branches) roda o deploy sempre pela `main`: faz checkout das duas, testa, builda e copia a experimental para `dist/v02/`.
+- Push na `v0.2-pov` roda os testes da branch e dispara o deploy da `main`.
+- `DVR_CHANNEL=experimental` muda: chave do save (`dvr.x.save`), prefixo de cache (`dvrx-`), nome do app instalado.
+- O service worker estável ignora tudo em `/v02/`; cada um só apaga os próprios caches.
+- Testar a build experimental localmente:
+  ```bash
+  MSYS_NO_PATHCONV=1 DVR_CHANNEL=experimental BASE_PATH=/de-volta-a-rua/v02/ npx vite build --outDir dist-x
+  ```

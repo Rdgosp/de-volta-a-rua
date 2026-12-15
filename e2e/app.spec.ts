@@ -25,29 +25,83 @@ test('início: logo, saldo inicial, JOGAR e modos futuros marcados como "em brev
   expect(box!.y + box!.height).toBeLessThanOrEqual(vh);
 });
 
-test('primeira vez: 1 toque em JOGAR abre a partida guiada e o tiro funciona', async ({ page }) => {
+/** Ponto da bolinha do jogador na tela (funciona na vista 3D e na 2D). */
+const shooterOnScreen = (page: Page) =>
+  page.evaluate(() => {
+    const s = (window as any).__dvr.session;
+    const sh = s.match.shooter;
+    const v = s.view;
+    const p = v.screenPoint(sh.x, sh.y);
+    const cv: HTMLElement = v.kind === '3d' ? document.querySelector('[data-testid=pov-canvas]')! : v.renderer.canvas;
+    const r = cv.getBoundingClientRect();
+    return { x: r.left + p.x, y: r.top + p.y, kind: v.kind as string };
+  });
+
+/** Encosta na bolinha e puxa para baixo (força), sem sair da tela. */
+const pullAndRelease = async (page: Page) => {
+  const pos = await shooterOnScreen(page);
+  const vh = page.viewportSize()!.height;
+  const room = Math.max(40, Math.min(140, vh - 6 - pos.y));
+  await page.mouse.move(pos.x, pos.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(pos.x, pos.y + (room * i) / 8);
+  await page.mouse.up();
+  return pos;
+};
+
+const setSettings = async (page: Page, patch: Record<string, unknown>) => {
+  await page.evaluate((patch) => {
+    const s = JSON.parse(localStorage.getItem('dvr.save')!);
+    Object.assign(s.profile.settings, patch);
+    localStorage.setItem('dvr.save', JSON.stringify(s));
+  }, patch);
+  await page.reload();
+};
+
+test('primeira vez: 1 toque em JOGAR abre a partida guiada em 3D e o tiro funciona', async ({ page }) => {
   await page.goto('./?debug=1');
   await page.getByTestId('play').click();
   await expect(page).toHaveURL(/#\/match/);
   await expect(page.getByTestId('match')).toBeVisible();
+  await expect(page.getByTestId('pov-canvas')).toBeVisible({ timeout: 15000 });
   await page.getByTestId('coach-ok').click();
   await noHorizontalScroll(page);
-
-  // Puxa a bolinha para trás (estilingue) e solta.
-  const pos = await page.evaluate(() => {
-    const s = (window as any).__dvr.session;
-    const sh = s.match.shooter;
-    const p = s.renderer.toScreenPoint(sh.x, sh.y);
-    const r = s.renderer.canvas.getBoundingClientRect();
-    return { x: r.left + p.x, y: r.top + p.y };
-  });
-  await page.mouse.move(pos.x, pos.y);
-  await page.mouse.down();
-  for (let i = 1; i <= 8; i++) await page.mouse.move(pos.x, pos.y + i * 12);
-  await page.mouse.up();
+  const pos = await pullAndRelease(page);
+  expect(pos.kind).toBe('3d');
   await expect
     .poll(() => page.evaluate(() => (window as any).__dvr.session.match.phase), { timeout: 3000 })
     .not.toBe('aiming');
+});
+
+test('vista de cima (2D) continua disponível e o tiro funciona', async ({ page }) => {
+  await page.goto('./?debug=1');
+  await setSettings(page, { view: '2d' });
+  await page.getByTestId('play').click();
+  await expect(page.getByTestId('match')).toBeVisible();
+  await expect(page.getByTestId('pov-canvas')).toHaveCount(0);
+  await page.getByTestId('coach-ok').click();
+  const pos = await pullAndRelease(page);
+  expect(pos.kind).toBe('2d');
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__dvr.session.match.phase), { timeout: 3000 })
+    .not.toBe('aiming');
+});
+
+test('3D: deslizar fora da bolinha muda de lugar na linha sem lançar', async ({ page }) => {
+  await page.goto('./?debug=1');
+  await page.getByTestId('play').click();
+  await expect(page.getByTestId('pov-canvas')).toBeVisible({ timeout: 15000 });
+  await page.getByTestId('coach-ok').click();
+  const before = await page.evaluate(() => (window as any).__dvr.session.match.shooter.x);
+  const vp = page.viewportSize()!;
+  const y = Math.round(vp.height * 0.35);
+  await page.mouse.move(vp.width * 0.3, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 6; i++) await page.mouse.move(vp.width * 0.3 + i * 20, y);
+  await page.mouse.up();
+  const after = await page.evaluate(() => ({ x: (window as any).__dvr.session.match.shooter.x, phase: (window as any).__dvr.session.match.phase }));
+  expect(after.phase).toBe('aiming');
+  expect(after.x).not.toBeCloseTo(before, 1);
 });
 
 test('fim de partida paga uma vez só, mesmo recarregando', async ({ page }) => {
@@ -87,9 +141,11 @@ test('loja: comprar Olho de gato desconta e equipa', async ({ page }) => {
 test('configurações: mostra versão, áudio e aviso de progresso no aparelho', async ({ page }) => {
   await page.goto('./#/settings');
   await expect(page.getByTestId('settings')).toBeVisible();
-  await expect(page.getByTestId('version')).toContainText(/0\.1/);
+  await expect(page.getByTestId('version')).toContainText(/0\.\d/);
   await expect(page.getByText('Efeitos sonoros')).toBeVisible();
   await expect(page.getByTestId('device-notice')).toBeVisible();
+  await expect(page.getByText('Visão da partida')).toBeVisible();
+  await expect(page.getByTestId('skin-tones')).toBeVisible();
   await noHorizontalScroll(page);
 });
 
@@ -132,4 +188,15 @@ test('PWA: manifesto, service worker e abertura sem internet', async ({ page, co
   await page.getByTestId('open-shop').click();
   await expect(page.getByTestId('shop')).toBeVisible();
   await context.setOffline(false);
+});
+
+test('loja: bolinha em 3D só carrega quando pedida e é liberada ao fechar', async ({ page }) => {
+  await page.goto('./#/shop');
+  await expect(page.getByTestId('shop')).toBeVisible();
+  await expect(page.locator('canvas.marble-3d')).toHaveCount(0);
+  await page.locator('.item-card').first().click();
+  await page.getByTestId('preview-3d').click();
+  await expect(page.locator('canvas.marble-3d')).toHaveCount(1, { timeout: 15000 });
+  await page.getByTestId('close-detail').click();
+  await expect(page.locator('canvas.marble-3d')).toHaveCount(0);
 });

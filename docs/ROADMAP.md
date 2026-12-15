@@ -3,7 +3,13 @@
 ## v0.1 — Protótipo jogável (este)
 Bolinha de gude Triângulo Arcade contra o Juninho, loja, progressão, PWA, publicação.
 
-## v0.2 — Validação
+## v0.2 — Primeira pessoa (em teste em /v02/)
+- **Fase A (feita):** prova técnica 3D publicada como experimental.
+- **Fase B:** validar no celular do proprietário (conforto, sensibilidade, desempenho); ajustar.
+- **Fase C:** Juninho definitivo (modelo + rig), integrar GLBs do cenário, sons ambientes.
+- **Fase D:** depois de validada, trocar a estável pela v0.2 (merge na `main`) mantendo a vista de cima como opção.
+
+## v0.2 — Validação (continua valendo)
 - Testes com jogadores reais em aparelhos físicos (Android e iOS); anotar em KNOWN_ISSUES.
 - Ajustes de física, sensibilidade do estilingue e dificuldade com base nos dados.
 - Balanceamento da economia com sessões reais.

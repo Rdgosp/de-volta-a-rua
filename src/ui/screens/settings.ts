@@ -5,6 +5,7 @@ import { canInstall, isStandalone, promptInstall, checkForUpdate } from '../../p
 import { h } from '../dom';
 import { confirmDialog, dialog, toast } from '../overlay';
 import { topBar } from './home';
+import { SKIN_TONES } from '../../games/marbles/pov/skinTones';
 
 type ToggleKey = 'music' | 'sfx' | 'ambience' | 'vibration' | 'reducedEffects';
 
@@ -26,6 +27,57 @@ export function settingsScreen(app: App): Screen {
     input.checked = !!app.profile.settings[key];
     return h('label', { class: 'setting-row' }, h('span', { class: 'setting-text' }, h('span', {}, label), hint ? h('span', { class: 'small muted' }, hint) : null), h('span', { class: 'switch' }, input, h('span', { class: 'switch-ui', 'aria-hidden': 'true' })));
   };
+
+
+  /** Escolha segmentada que salva direto no perfil. */
+  const choice = <K extends keyof PlayerSettings>(key: K, label: string, options: { v: PlayerSettings[K]; t: string }[], hint?: string) => {
+    const wrap = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label, 'data-testid': `seg-${String(key)}` });
+    const render = () =>
+      wrap.replaceChildren(
+        ...options.map((o) =>
+          h(
+            'button',
+            {
+              class: `seg-btn ${app.profile.settings[key] === o.v ? 'selected' : ''}`,
+              role: 'radio',
+              'aria-checked': String(app.profile.settings[key] === o.v),
+              onclick: () => {
+                app.save.update((p) => {
+                  (p.settings as PlayerSettings)[key] = o.v;
+                });
+                app.click();
+                render();
+              },
+            },
+            o.t,
+          ),
+        ),
+      );
+    render();
+    return h('div', { class: 'setting-row setting-col' }, h('span', { class: 'setting-text' }, h('span', {}, label), hint ? h('span', { class: 'small muted' }, hint) : null), wrap);
+  };
+
+  const skins = h('div', { class: 'skin-row', role: 'radiogroup', 'aria-label': 'Tom de pele da mão', 'data-testid': 'skin-tones' });
+  const renderSkins = () =>
+    skins.replaceChildren(
+      ...SKIN_TONES.map((c, i) =>
+        h('button', {
+          class: `skin-dot ${app.profile.settings.skinTone === i ? 'selected' : ''}`,
+          role: 'radio',
+          'aria-checked': String(app.profile.settings.skinTone === i),
+          'aria-label': `Tom ${i + 1}`,
+          style: `background:${c}`,
+          onclick: () => {
+            app.save.update((p) => {
+              p.settings.skinTone = i;
+            });
+            app.click();
+            renderSkins();
+          },
+        }),
+      ),
+    );
+  renderSkins();
 
   const nameInput = h('input', { class: 'text-input', maxlength: 16, 'aria-label': 'Seu apelido', value: app.profile.name }) as HTMLInputElement;
   nameInput.addEventListener('change', () => {
@@ -104,6 +156,36 @@ export function settingsScreen(app: App): Screen {
       { class: 'page-body' },
       h('h2', { class: 'section-title' }, 'Som e vibração'),
       h('div', { class: 'paper settings-group' }, toggle('sfx', 'Efeitos sonoros'), toggle('music', 'Música'), toggle('ambience', 'Ambiente da rua', 'Passarinhos, vento e a criançada ao longe'), toggle('vibration', 'Vibração')),
+      h('h2', { class: 'section-title' }, 'Visão da partida'),
+      h(
+        'div',
+        { class: 'paper settings-group' },
+        choice('view', 'Visão', [
+          { v: '3d', t: 'Agachado (3D)' },
+          { v: '2d', t: 'De cima (2D)' },
+        ], 'A vista 3D é experimental. A de cima é a clássica.'),
+        choice('quality', 'Qualidade gráfica', [
+          { v: 'auto', t: 'Automática' },
+          { v: 'low', t: 'Econômica' },
+          { v: 'medium', t: 'Média' },
+          { v: 'high', t: 'Alta' },
+        ], 'Econômica gasta menos bateria.'),
+        choice('cameraEffects', 'Movimento da câmera', [
+          { v: 'full', t: 'Completo' },
+          { v: 'reduced', t: 'Reduzido' },
+          { v: 'off', t: 'Parado' },
+        ], 'Se sentir enjoo, use “Reduzido” ou “Parado”.'),
+        choice('cameraSensitivity', 'Sensibilidade', [
+          { v: 0.6, t: 'Baixa' },
+          { v: 1, t: 'Normal' },
+          { v: 1.5, t: 'Alta' },
+        ]),
+        choice('handedness', 'Mão de lançar', [
+          { v: 'right', t: 'Direita' },
+          { v: 'left', t: 'Esquerda' },
+        ]),
+        h('div', { class: 'setting-row setting-col' }, h('span', { class: 'setting-text' }, 'Tom de pele da mão'), skins),
+      ),
       h('h2', { class: 'section-title' }, 'Jogo'),
       h(
         'div',

@@ -6,8 +6,9 @@ import { rng, rollDistance, speedForPower } from '../gameplay/launch';
 import { planShot, BOT_PERSONAS, type BotPlan } from '../ai/bot';
 import { DEFAULT_PHYSICS } from '../physics/config';
 import { FIELD } from '../rules/field';
-import { MarblesRenderer, type AimVisual } from '../render/Renderer';
-import { toWorld } from '../render/background';
+import type { AimVisual } from '../render/Renderer';
+import type { MarblesView, ViewFactory, ViewHost } from '../view/types';
+import { Canvas2DView } from '../view/Canvas2DView';
 
 export interface MarblesCheckpoint {
   v: 1;
@@ -15,8 +16,6 @@ export interface MarblesCheckpoint {
   snapshot: MatchSnapshot;
   savedAt: number;
 }
-
-type Mode = 'idle' | 'aim' | 'place';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: string) => {
   const e = document.createElement(tag);
@@ -26,22 +25,21 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: 
 };
 
 /**
- * Cena jogável: canvas + HUD em HTML. Liga entrada (Pointer Events), física, bot,
- * áudio, tutorial, pausa e retomada. Não conhece moedas nem XP (isso é do núcleo).
+ * Cena jogável: HUD em HTML + uma visualização plugável (`MarblesView`: 2D de cima ou POV 3D).
+ * Liga física, bot, áudio, tutorial, pausa e retomada. Não conhece moedas nem XP (isso é do núcleo).
+ * A visualização só traduz gestos em intenções; as regras ficam aqui e no MatchController.
  */
 export class MarblesScene implements GameSession {
   config: MatchConfiguration;
   private match!: MatchController;
   private root: HTMLDivElement;
-  private renderer: MarblesRenderer;
+  private view: MarblesView | null = null;
+  private viewHost: ViewHost;
   private raf = 0;
   private last = 0;
   private paused = false;
   private destroyed = false;
   private finishing = false;
-  private mode: Mode = 'idle';
-  private pointerId: number | null = null;
-  private start = { x: 0, y: 0 };
   private aim: AimVisual | null = null;
   private botTimer = 0;
   private botAnim: { plan: BotPlan; t: number; startX: number } | null = null;
@@ -63,20 +61,16 @@ export class MarblesScene implements GameSession {
     config: MatchConfiguration,
     private cb: GameSessionCallbacks,
     private ctx: SessionContext,
+    viewFactory: ViewFactory,
   ) {
     this.config = config;
     this.botRand = rng(config.seed ^ 0x9e3779b9);
     this.root = el('div', 'marbles-scene');
     host.appendChild(this.root);
-    const params = config.ruleset.params as { triangleSide: number };
-    this.renderer = new MarblesRenderer(this.root, params.triangleSide);
-    this.renderer.reducedEffects = ctx.settings.reducedEffects;
+    this.viewHost = this.makeViewHost();
     this.buildHud();
-    this.bindInput();
     this.newMatch(config, ctx.resume as MarblesCheckpoint | undefined);
-    this.layout();
-    this.resizeObs = new ResizeObserver(() => this.layout());
-    this.resizeObs.observe(this.root);
+    this.mountView(viewFactory);
     document.addEventListener('visibilitychange', this.onVis);
     this.ctx.audio.setScene('match');
     debugState.session = {
@@ -103,10 +97,9 @@ export class MarblesScene implements GameSession {
     }
     this.unsub = this.match.on((e) => this.onEvent(e));
     this.finishing = false;
-    this.mode = 'idle';
     this.aim = null;
     this.botAnim = null;
-    this.renderer.setTriangleSide(this.match.params.triangleSide);
+    this.view?.setTriangleSide(this.match.params.triangleSide);
     this.updateHud(true);
     this.tutorialStep = config.tutorial ? 0 : -1;
     this.beginTurn(resume ? 'Partida retomada' : undefined);
@@ -146,15 +139,84 @@ export class MarblesScene implements GameSession {
     clearTimeout(this.bannerTimer);
     this.ctx.audio.setRolling(0);
     if (debugState.session?.info === undefined || debugState.session) debugState.session = null;
+    this.view?.destroy();
+    this.view = null;
     this.root.remove();
   }
 
+  /** Monta a visualização (a 3D é carregada sob demanda; se falhar, cai para a 2D). */
+  private mountView(factory: ViewFactory): void {
+    const loading = el('div', 'view-loading', '<span>Preparando o terreno…</span>');
+    loading.dataset.testid = 'view-loading';
+    this.root.prepend(loading);
+    const ready = (v: MarblesView) => {
+      loading.remove();
+      if (this.destroyed) {
+        v.destroy();
+        return;
+      }
+      this.view = v;
+      this.root.dataset.view = v.kind;
+      v.setTriangleSide(this.match.params.triangleSide);
+      this.layout();
+      this.resizeObs = new ResizeObserver(() => this.layout());
+      this.resizeObs.observe(this.root);
+      this.last = performance.now();
+      this.maybeCoach();
+    };
+    const fallback = (err: unknown) => {
+      console.warn('[marbles] visualização indisponível, usando 2D', err);
+      ready(new Canvas2DView(this.root, this.viewHost));
+      this.banner('Modo 3D indisponível neste aparelho — usando a vista de cima', 2600);
+    };
+    try {
+      const r = factory(this.root, this.viewHost);
+      if (r instanceof Promise) r.then(ready, fallback);
+      else ready(r);
+    } catch (err) {
+      fallback(err);
+    }
+  }
+
+  private makeViewHost(): ViewHost {
+    const self = this;
+    return {
+      get match() {
+        return self.match;
+      },
+      get settings() {
+        return self.ctx.settings;
+      },
+      canAct: () => this.canAct(),
+      setAim: (aim) => {
+        if (aim) this.aim = aim;
+        else if (this.aim?.owner === 'human') this.aim = null;
+      },
+      previewFor: (a, p) => this.previewFor(a, p),
+      minPower: () => this.match.profiles[this.match.human.id].minPower,
+      place: (x) => {
+        if (this.canAct() && this.match.canPlace) this.match.moveOnLine(x);
+      },
+      shoot: (angle, power) => {
+        if (!this.canAct()) return false;
+        const s = this.match.shooter!;
+        if (!this.match.shoot(this.match.human.id, angle, power)) return false;
+        this.aim = null;
+        this.view?.launchDust(s.x, s.y, angle, power);
+        if (this.tutorialStep === 0) this.tutorialStep = 1;
+        if (this.ctx.settings.vibration) this.ctx.vibrate(10);
+        return true;
+      },
+      hint: (t) => this.hint(t),
+      unlockAudio: () => this.ctx.audio.unlock(),
+    };
+  }
+
   private layout(): void {
+    if (!this.view) return;
     const top = this.hud.top.getBoundingClientRect().height || 64;
     const bottom = this.hud.bottom.getBoundingClientRect().height || 36;
-    this.renderer.hudTop = top + 4;
-    this.renderer.hudBottom = bottom + 4;
-    this.renderer.resize();
+    this.view.layout(top + 4, bottom + 4);
     this.placeCoachHand();
   }
 
@@ -297,14 +359,15 @@ export class MarblesScene implements GameSession {
 
   private onEvent(e: MatchEvent): void {
     const m = this.match;
-    const r = this.renderer;
+    const r = this.view;
+    this.view?.onMatchEvent(e);
     const audio = this.ctx.audio;
     const settings = this.ctx.settings;
     switch (e.type) {
       case 'physics': {
         const ev = e.e;
         if (ev.type === 'out') {
-          r.impact(ev.x, ev.y, 0.6, 'out');
+          r?.impact(ev.x, ev.y, 0.6, 'out');
           break;
         }
         const i = Math.min(1, ev.intensity / 70);
@@ -312,11 +375,11 @@ export class MarblesScene implements GameSession {
         if (ev.type === 'hit') {
           const steel = [ev.a, ev.b].some((id) => m.world.get(id)?.look === 'steel');
           audio.play(steel ? 'steel' : 'clink', i, pan);
-          r.impact(ev.x, ev.y, i, 'hit');
+          r?.impact(ev.x, ev.y, i, 'hit');
           if (settings.vibration && this.humanTurn && i > 0.25) this.ctx.vibrate(i > 0.6 ? 28 : 12);
         } else {
           audio.play(ev.type === 'rock' ? 'rock' : 'wall', i, pan);
-          r.impact(ev.x, ev.y, i * 0.8, ev.type);
+          r?.impact(ev.x, ev.y, i * 0.8, ev.type);
         }
         break;
       }
@@ -325,7 +388,7 @@ export class MarblesScene implements GameSession {
         break;
       case 'scored': {
         const mine = e.player === m.human.id;
-        r.scorePop(e.x, e.y, '+1', mine ? '#ffe27a' : '#ffb4a2');
+        r?.scorePop(e.x, e.y, '+1', mine ? '#ffe27a' : '#ffb4a2');
         audio.play('point', 0.8);
         if (settings.vibration && mine) this.ctx.vibrate([20, 30, 20]);
         const node = mine ? this.hud.scoreHuman : this.hud.scoreBot;
@@ -367,7 +430,7 @@ export class MarblesScene implements GameSession {
         break;
       case 'tiebreak-start':
         this.banner(e.round === 1 ? 'Empate! Desempate com 3 bolinhas' : `Desempate — rodada ${e.round}`, 2000, 'gold');
-        this.renderer.setTriangleSide(m.params.triangleSide);
+        this.view?.setTriangleSide(m.params.triangleSide);
         break;
       case 'finished': {
         this.finishing = true;
@@ -388,6 +451,7 @@ export class MarblesScene implements GameSession {
   // ---------- tutorial ----------
 
   private maybeCoach(): void {
+    if (!this.view) return;
     if (this.tutorialStep === 0 && this.humanTurn) this.coach(0);
     else if (this.tutorialStep === 2 && this.humanTurn && this.match.canPlace) this.coach(2);
   }
@@ -396,8 +460,9 @@ export class MarblesScene implements GameSession {
   private placeCoachHand(): void {
     const hand = this.hud.coach?.querySelector('.coach-hand') as HTMLElement | null;
     const s = this.match?.shooter;
-    if (!hand || !s || !this.renderer.view) return;
-    const p = this.renderer.toScreenPoint(s.x, s.y);
+    if (!hand || !s || !this.view) return;
+    const p = this.view.screenPoint(s.x, s.y);
+    if (!p) return;
     hand.style.left = `${p.x}px`;
     hand.style.top = `${p.y}px`;
   }
@@ -406,11 +471,21 @@ export class MarblesScene implements GameSession {
     const texts = [
       {
         t: 'Como jogar',
-        b: 'Encoste o dedo e <b>puxe para trás</b>, como um estilingue. A linha mostra para onde a bolinha vai e o arco mostra a força. <b>Solte</b> para lançar. Voltar o dedo até o começo cancela.',
+        b:
+          this.view?.kind === '3d'
+            ? '<b>Encoste o dedo na sua mão</b> e segure. Arraste <b>para os lados</b> para mirar e <b>para baixo</b> para dar força. <b>Solte</b> para lançar. Voltar o dedo até o começo cancela.'
+            : 'Encoste o dedo e <b>puxe para trás</b>, como um estilingue. A linha mostra para onde a bolinha vai e o arco mostra a força. <b>Solte</b> para lançar. Voltar o dedo até o começo cancela.',
         hand: true,
       },
       { t: 'Pontos', b: 'Cada bolinha que <b>sai do triângulo</b> vale 1 ponto. Tirou alguma? Você <b>joga de novo</b> de onde a sua parou. Se a sua ficar dentro do triângulo, passa a vez.', hand: false },
-      { t: 'Posição', b: 'Antes do primeiro tiro da vez, <b>toque na linha</b> e arraste para escolher de onde lançar. Quem fizer mais pontos em 2 minutos vence!', hand: false },
+      {
+        t: 'Posição',
+        b:
+          this.view?.kind === '3d'
+            ? 'Antes do primeiro tiro da vez, <b>deslize o dedo para os lados</b> (longe da mão) para andar pela linha. Quem fizer mais pontos em 2 minutos vence!'
+            : 'Antes do primeiro tiro da vez, <b>toque na linha</b> e arraste para escolher de onde lançar. Quem fizer mais pontos em 2 minutos vence!',
+        hand: false,
+      },
     ][step];
     this.coachOpen = true;
     clearTimeout(this.bannerTimer);
@@ -435,100 +510,8 @@ export class MarblesScene implements GameSession {
 
   // ---------- entrada ----------
 
-  private bindInput(): void {
-    const cv = this.renderer.canvas;
-    cv.addEventListener('pointerdown', (e) => this.onDown(e));
-    cv.addEventListener('pointermove', (e) => this.onMove(e));
-    cv.addEventListener('pointerup', (e) => this.onUp(e));
-    cv.addEventListener('pointercancel', () => this.cancelAim());
-    cv.addEventListener('lostpointercapture', (e) => {
-      if (e.pointerId === this.pointerId) this.cancelAim();
-    });
-    cv.addEventListener('contextmenu', (e) => e.preventDefault());
-  }
-
-  private local(e: PointerEvent) {
-    const rect = this.renderer.canvas.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  }
-
   private canAct(): boolean {
-    return !this.paused && !this.coachOpen && !this.finishing && this.match.phase === 'aiming' && this.humanTurn;
-  }
-
-  private onDown(e: PointerEvent): void {
-    e.preventDefault();
-    this.ctx.audio.unlock();
-    if (this.pointerId !== null) {
-      // Segundo dedo = cancelar.
-      this.cancelAim();
-      this.hint('Lançamento cancelado');
-      return;
-    }
-    if (!this.canAct()) return;
-    const p = this.local(e);
-    const w = toWorld(this.renderer.view, p.x, p.y);
-    const s = this.match.shooter!;
-    const nearShooter = Math.hypot(w.x - s.x, w.y - s.y) < s.r * 2.6;
-    const onLine = Math.abs(w.y - FIELD.lineY) < 4.5 && w.x > FIELD.lineMinX - 4 && w.x < FIELD.lineMaxX + 4;
-    this.pointerId = e.pointerId;
-    try {
-      this.renderer.canvas.setPointerCapture(e.pointerId);
-    } catch {
-      /* alguns navegadores antigos */
-    }
-    if (this.match.canPlace && onLine && !nearShooter) {
-      this.mode = 'place';
-      this.match.moveOnLine(w.x);
-      return;
-    }
-    this.mode = 'aim';
-    this.start = p;
-    this.updateAim(p);
-  }
-
-  private onMove(e: PointerEvent): void {
-    if (e.pointerId !== this.pointerId) return;
-    e.preventDefault();
-    const p = this.local(e);
-    if (this.mode === 'place') {
-      const w = toWorld(this.renderer.view, p.x, p.y);
-      this.match.moveOnLine(w.x);
-    } else if (this.mode === 'aim') this.updateAim(p);
-  }
-
-  private onUp(e: PointerEvent): void {
-    if (e.pointerId !== this.pointerId) return;
-    e.preventDefault();
-    const mode = this.mode;
-    const aim = this.aim;
-    this.pointerId = null;
-    this.mode = 'idle';
-    this.aim = null;
-    if (mode === 'aim' && aim && !aim.belowMin && this.canAct()) {
-      const s = this.match.shooter!;
-      if (this.match.shoot(this.match.human.id, aim.angle, aim.power)) {
-        this.renderer.launchDust(s.x, s.y, aim.angle, aim.power);
-        this.hint('');
-        if (this.tutorialStep === 0) this.tutorialStep = 1;
-        if (this.ctx.settings.vibration) this.ctx.vibrate(10);
-      }
-    } else if (mode === 'aim') this.hint('Cancelado — puxe mais para lançar');
-  }
-
-  private maxDrag(): number {
-    return Math.min(170, Math.max(110, this.renderer.view.w * 0.42));
-  }
-
-  private updateAim(p: { x: number; y: number }): void {
-    const dx = p.x - this.start.x;
-    const dy = p.y - this.start.y;
-    const dist = Math.hypot(dx, dy);
-    const power = Math.min(1, dist / this.maxDrag());
-    const prof = this.match.profiles[this.match.human.id];
-    const belowMin = power < prof.minPower + 0.03 || dist < 12;
-    const angle = Math.atan2(-dy, -dx);
-    this.aim = { owner: 'human', angle, power, belowMin, preview: this.previewFor(angle, power) };
+    return !this.paused && !this.coachOpen && !this.finishing && !!this.view && this.match.phase === 'aiming' && this.humanTurn;
   }
 
   private previewFor(angle: number, power: number) {
@@ -541,15 +524,7 @@ export class MarblesScene implements GameSession {
   }
 
   private cancelAim(): void {
-    if (this.pointerId !== null) {
-      try {
-        this.renderer.canvas.releasePointerCapture(this.pointerId);
-      } catch {
-        /* ignorado */
-      }
-    }
-    this.pointerId = null;
-    this.mode = 'idle';
+    this.view?.cancelInput();
     if (this.aim?.owner === 'human') this.aim = null;
   }
 
@@ -587,7 +562,7 @@ export class MarblesScene implements GameSession {
     if (a.t >= placeT + aimT + 180) {
       const s = m.shooter!;
       m.shoot(m.current.id, a.plan.angle, a.plan.power);
-      this.renderer.launchDust(s.x, s.y, a.plan.angle, a.plan.power);
+      this.view?.launchDust(s.x, s.y, a.plan.angle, a.plan.power);
       this.botAnim = null;
       this.aim = null;
       this.hint('');
@@ -608,6 +583,7 @@ export class MarblesScene implements GameSession {
       this.fpsAcc = { t: 0, n: 0 };
     }
     const m = this.match;
+    if (!this.view) return;
     if (!this.paused && !this.coachOpen) {
       m.update(dt);
       this.updateBot(dt * 1000);
@@ -616,11 +592,12 @@ export class MarblesScene implements GameSession {
       } else this.ctx.audio.setRolling(0);
       this.updateHud();
     }
-    this.renderer.debug = debugState.showPhysics;
-    this.renderer.draw(m.world, this.paused ? 0 : dt, this.aim, {
-      placeable: this.canAct() && m.canPlace && this.mode !== 'aim',
-      highlightShooter: this.canAct() && this.mode === 'idle',
-      tri: { side: m.params.triangleSide },
+    this.view.debug = debugState.showPhysics;
+    this.view.frame(m.world, this.paused ? 0 : dt, this.aim, {
+      placeable: this.canAct() && m.canPlace,
+      highlightShooter: this.canAct(),
+      triSide: m.params.triangleSide,
+      paused: this.paused || this.coachOpen,
     });
   };
 

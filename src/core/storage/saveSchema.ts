@@ -17,6 +17,12 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   difficulty: 'normal',
   rulesetId: 'triangulo-arcade-v1',
   reducedEffects: false,
+  view: '3d',
+  quality: 'auto',
+  cameraSensitivity: 1,
+  cameraEffects: 'full',
+  handedness: 'right',
+  skinTone: 2,
 };
 
 export function emptyProgression(gameId: string): GameProgression {
@@ -144,6 +150,13 @@ export function sanitizeProfile(p: any): PlayerProfile {
       difficulty: ['easy', 'normal', 'hard'].includes(s.difficulty) ? s.difficulty : 'normal',
       rulesetId: typeof s.rulesetId === 'string' ? s.rulesetId : d.settings.rulesetId,
       reducedEffects: bool(s.reducedEffects, false),
+      // v0.2: campos novos e opcionais — não exigem SAVE_VERSION nova (a v0.1 apenas os ignora).
+      view: s.view === '2d' ? '2d' : '3d',
+      quality: ['auto', 'low', 'medium', 'high'].includes(s.quality) ? s.quality : 'auto',
+      cameraSensitivity: num(s.cameraSensitivity, 1, 0.5, 2),
+      cameraEffects: ['full', 'reduced', 'off'].includes(s.cameraEffects) ? s.cameraEffects : 'full',
+      handedness: s.handedness === 'left' ? 'left' : 'right',
+      skinTone: Math.round(num(s.skinTone, 2, 0, 4)),
     },
     tutorialDone: p.tutorialDone && typeof p.tutorialDone === 'object' ? { ...p.tutorialDone } : {},
     claimedMatchIds: Array.isArray(p.claimedMatchIds) ? p.claimedMatchIds.filter((x: any) => typeof x === 'string').slice(-200) : [],

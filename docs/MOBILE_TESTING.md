@@ -29,3 +29,15 @@ Registrar aparelho, sistema, navegador e problemas em `KNOWN_ISSUES.md`.
 ## Testar na rede local
 `npm run dev` mostra um endereço "Network" (ex.: `http://192.168.0.10:5173`). O service worker só
 funciona em HTTPS ou localhost — para testar offline no celular, use a URL publicada.
+
+## Roteiro v0.2 (primeira pessoa) — abrir https://rdgosp.github.io/de-volta-a-rua/v02/
+1. Abre? Aparece o aviso de que o progresso foi copiado da versão normal?
+2. JOGAR: a cena 3D aparece em até ~5 s? A mão aparece do lado certo?
+3. Deslizar fora da bolinha muda de lugar na linha? Fica confortável?
+4. Encostar na mão e puxar: a direção e a força respondem bem? A barra de força é legível?
+5. Depois do tiro a câmera recua de forma agradável, sem enjoar? (Se enjoar: Configurações → Movimento da câmera → Reduzido/Parado.)
+6. Vez do Juninho: dá para ver o tiro dele?
+7. Partida inteira sem travar ou esquentar demais? Recompensa paga no fim?
+8. Loja: botão "3D" mostra a bolinha girando?
+9. Abrir a versão normal (`/de-volta-a-rua/`): o progresso dela continua igual?
+Anotar aparelho, navegador e qualidade escolhida (Configurações) em `KNOWN_ISSUES.md`.

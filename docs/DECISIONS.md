@@ -16,3 +16,9 @@
 | D12 | `?debug=1` só como ferramenta | O jogo é local; não há o que proteger, e não se trata URL como segurança | — |
 | D13 | Hospedagem no GitHub Pages | Gratuito, HTTPS, deploy por Actions | Netlify/Vercel (exigiriam conta adicional) |
 | D14 | Pula-mula não iniciada | Instrução do GDD: validar a primeira brincadeira antes | — |
+| D15 | **three.js** para a v0.2, carregado por `import()` | Maduro, leve o bastante (~143 kB gzip), roda em qualquer celular com WebGL; nada de servidor | Babylon.js (maior), motor próprio (custo alto) |
+| D16 | **Manter a física plana** e só desenhar em 3D | Jogabilidade já validada, determinismo, bot e testes preservados; a bolinha rola no chão | Motor físico 3D (Rapier/Cannon) — sem necessidade demonstrada |
+| D17 | Interface `MarblesView` com 2D e 3D | O 3D é outra forma de ver a mesma partida; 2D fica como opção e reserva | Cena 3D separada com lógica própria |
+| D18 | Assets procedurais primeiro; Blender por script; serviço externo só com autorização | Sem custo, sem download, sem risco de direitos; reproduzível | Gerar tudo por IA paga |
+| D19 | Versão de teste em `/v02/` com save, cache e nome próprios | A estável continua disponível e intocada; o teste começa com o progresso de verdade sem poder estragá-lo | Substituir a estável; save compartilhado |
+| D20 | Deploy combinado a partir da `main` (builda as duas branches) | GitHub Pages publica um site só; o ambiente libera apenas a `main` | Dois repositórios |
