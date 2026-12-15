@@ -25,17 +25,12 @@ O `BASE_PATH` vem do nome do repositório, então o mesmo workflow funciona num 
 ## Outro host
 Qualquer host estático com HTTPS serve: `npm run build` e publique `dist/`. Para subpasta, defina `BASE_PATH`.
 
-## Estado atual (v0.1): publicação pela branch `gh-pages`
-O token usado na primeira publicação não tinha a permissão `workflow`, então o GitHub recusou o arquivo
-`.github/workflows/deploy.yml`. A v0.1 foi publicada pelo modo **Deploy from a branch** (`gh-pages`, raiz),
-com o build gerado localmente:
+## Estado atual (v0.1)
+Publicado pelo **GitHub Actions** (Settings → Pages → Source = GitHub Actions). Primeiro deploy pelo Actions
+em 2026-12-15 com os jobs `build`, `e2e` e `deploy` passando.
 
-```bash
-MSYS_NO_PATHCONV=1 BASE_PATH=/de-volta-a-rua/ npm run build   # no Git Bash do Windows
-# copiar dist/ + arquivo vazio .nojekyll para a branch gh-pages e enviar
-```
+A branch `gh-pages` ficou do primeiro envio manual e serve de reserva: para voltar a ela, troque *Source* para
+*Deploy from a branch* (`gh-pages`, raiz). Para gerar esse build no Git Bash do Windows:
+`MSYS_NO_PATHCONV=1 BASE_PATH=/de-volta-a-rua/ npm run build` (sem `MSYS_NO_PATHCONV`, `BASE_PATH` vira caminho do Windows).
 
-Para passar a usar o Actions (build e testes automáticos a cada push):
-1. `gh auth refresh -h github.com -s workflow`
-2. `git add .github/workflows/deploy.yml && git commit -m "CI: deploy" && git push`
-3. Em *Settings → Pages*, trocar *Source* para **GitHub Actions**.
+Conferir a URL publicada: `npm run test:live`.
