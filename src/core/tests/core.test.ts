@@ -31,7 +31,7 @@ describe('economia e recompensas', () => {
     expect(p.coins).toBe(ECONOMY.startingCoins);
     expect(p.coins).toBe(250);
     expect(p.equipped.marbles).toBe('marble-common');
-    expect(p.inventory.map((i) => i.itemId)).toEqual(['marble-common']);
+    expect(p.inventory.map((i) => i.itemId)).toEqual(['marble-common', 'kite-traditional', 'shoe-canvas']);
   });
 
   it('vitória 50, derrota 15, empate 25 (sem pontos)', () => {

@@ -2,7 +2,15 @@ import type { GameProgression, PlayerProfile, PlayerSettings } from '../contract
 import { ECONOMY } from '../../config/economy';
 
 /** Versão do formato de salvamento. Incrementar e adicionar migração ao mudar a forma. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+
+/** Equipamento inicial gratuito de cada brincadeira (sempre presente no inventário). */
+export const STARTERS: { gameId: string; itemId: string; upgrades: Record<string, number> }[] = [
+  { gameId: 'marbles', itemId: 'marble-common', upgrades: { power: 0, precision: 0, control: 0 } },
+  { gameId: 'kite', itemId: 'kite-traditional', upgrades: {} },
+  { gameId: 'leapfrog', itemId: 'shoe-canvas', upgrades: {} },
+];
+export const PLAYABLE_GAMES = STARTERS.map((s) => s.gameId);
 
 export interface SaveFile {
   saveVersion: number;
@@ -54,12 +62,15 @@ export function createDefaultProfile(now = Date.now()): PlayerProfile {
     xp: 0,
     coins: ECONOMY.startingCoins,
     premium: 0,
-    inventory: [{ itemId: 'marble-common', acquiredAt: now, upgrades: { power: 0, precision: 0, control: 0 } }],
-    equipped: { marbles: 'marble-common' },
-    progression: { marbles: emptyProgression('marbles') },
+    inventory: STARTERS.map((st) => ({ itemId: st.itemId, acquiredAt: now, upgrades: { ...st.upgrades } })),
+    equipped: Object.fromEntries(STARTERS.map((st) => [st.gameId, st.itemId])),
+    progression: Object.fromEntries(PLAYABLE_GAMES.map((g) => [g, emptyProgression(g)])),
     settings: { ...DEFAULT_SETTINGS },
     tutorialDone: {},
     claimedMatchIds: [],
+    skills: {},
+    records: {},
+    challengeStars: {},
     createdAt: now,
     updatedAt: now,
   };
@@ -80,6 +91,18 @@ export const MIGRATIONS: Record<number, Migration> = {
     p.claimedMatchIds = p.claimedMatchIds ?? [];
     return { saveVersion: 2, profile: p };
   },
+  /**
+   * v2 → v3 (v0.3, três brincadeiras): mantém moedas, nível, inventário, melhorias e progresso;
+   * acrescenta habilidades, recordes e estrelas vazios. Os itens iniciais da Pipa e da Pula-mula
+   * entram pela sanitização (STARTERS).
+   */
+  2: (d) => {
+    const p = d.profile ?? {};
+    p.skills = p.skills ?? {};
+    p.records = p.records ?? {};
+    p.challengeStars = p.challengeStars ?? {};
+    return { saveVersion: 3, profile: p };
+  },
 };
 
 export function migrate(raw: Record<string, any>): SaveFile {
@@ -98,6 +121,13 @@ export function migrate(raw: Record<string, any>): SaveFile {
 const num = (v: unknown, def: number, min = -Infinity, max = Infinity): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
 const bool = (v: unknown, def: boolean): boolean => (typeof v === 'boolean' ? v : def);
+/** Mantém só números finitos entre 0 e max (níveis, estrelas, recordes). */
+function cleanLevels(v: unknown, max: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (typeof x === 'number' && Number.isFinite(x)) out[k] = Math.min(max, Math.max(0, x));
+  return out;
+}
 
 /** Corrige campos ausentes ou inválidos sem descartar o progresso válido. */
 export function sanitizeProfile(p: any): PlayerProfile {
@@ -109,23 +139,29 @@ export function sanitizeProfile(p: any): PlayerProfile {
         .map((i: any) => ({
           itemId: i.itemId,
           acquiredAt: num(i.acquiredAt, Date.now()),
-          upgrades: {
-            power: num(i.upgrades?.power, 0, 0, 10),
-            precision: num(i.upgrades?.precision, 0, 0, 10),
-            control: num(i.upgrades?.control, 0, 0, 10),
-          },
+          upgrades: cleanLevels(i.upgrades, 10),
         }))
     : d.inventory;
   const seen = new Set<string>();
   const dedup = inventory.filter((i: any) => (seen.has(i.itemId) ? false : (seen.add(i.itemId), true)));
-  if (!dedup.some((i: any) => i.itemId === 'marble-common')) dedup.unshift(d.inventory[0]);
+  // Itens iniciais de todas as brincadeiras (nunca remove nada que já existia).
+  STARTERS.slice()
+    .reverse()
+    .forEach((st) => {
+      if (!dedup.some((i: any) => i.itemId === st.itemId)) dedup.unshift({ itemId: st.itemId, acquiredAt: Date.now(), upgrades: { ...st.upgrades } });
+    });
   const equipped = { ...d.equipped, ...(p.equipped && typeof p.equipped === 'object' ? p.equipped : {}) };
   for (const [g, id] of Object.entries(equipped)) {
-    if (!dedup.some((i: any) => i.itemId === id)) equipped[g] = g === 'marbles' ? 'marble-common' : (undefined as never);
+    if (!dedup.some((i: any) => i.itemId === id)) {
+      const st = STARTERS.find((x) => x.gameId === g);
+      if (st) equipped[g] = st.itemId;
+      else delete equipped[g];
+    }
   }
   const progression: Record<string, GameProgression> = {};
   const src = p.progression && typeof p.progression === 'object' ? p.progression : {};
-  for (const [g, pr] of Object.entries<any>({ marbles: {}, ...src })) {
+  const baseProg = Object.fromEntries(PLAYABLE_GAMES.map((g) => [g, {}]));
+  for (const [g, pr] of Object.entries<any>({ ...baseProg, ...src })) {
     const e = emptyProgression(g);
     progression[g] = Object.fromEntries(
       Object.entries(e).map(([k, v]) => [k, typeof v === 'number' ? num(pr?.[k], v, 0) : v]),
@@ -160,6 +196,11 @@ export function sanitizeProfile(p: any): PlayerProfile {
     },
     tutorialDone: p.tutorialDone && typeof p.tutorialDone === 'object' ? { ...p.tutorialDone } : {},
     claimedMatchIds: Array.isArray(p.claimedMatchIds) ? p.claimedMatchIds.filter((x: any) => typeof x === 'string').slice(-200) : [],
+    skills: Object.fromEntries(
+      Object.entries<any>(p.skills && typeof p.skills === 'object' ? p.skills : {}).map(([g, v]) => [g, cleanLevels(v, 5)]),
+    ),
+    records: cleanLevels(p.records, 1e9),
+    challengeStars: cleanLevels(p.challengeStars, 3),
     createdAt: num(p.createdAt, Date.now()),
     updatedAt: num(p.updatedAt, Date.now()),
   };

@@ -12,8 +12,12 @@ export type ModeId = 'single' | 'multiplayer' | 'arena' | 'events';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type Rarity = 'comum' | 'incomum' | 'raro' | 'epico' | 'lendario';
 
-/** Atributos compartilhados (0–100). Cada brincadeira interpreta os que usa. */
-export type AttributeKey = 'power' | 'precision' | 'control';
+/**
+ * Atributos (0–100). Cada brincadeira declara as próprias chaves (ver core/attributes):
+ * bolinha: power/precision/control · pipa: control/stability/lineHandling ·
+ * pula-mula: runup/impulse/airControl/balance.
+ */
+export type AttributeKey = string;
 export type AttributeSet = Record<AttributeKey, number>;
 
 export interface AttributeModifier {
@@ -117,6 +121,12 @@ export interface PlayerProfile {
   settings: PlayerSettings;
   tutorialDone: Record<GameId, boolean>;
   claimedMatchIds: string[];
+  /** v0.3 — habilidades passivas compradas em Melhorias, por brincadeira (nível 0–5). Nunca afetam outra brincadeira. */
+  skills: Record<GameId, Record<string, number>>;
+  /** v0.3 — recordes por chave (ex.: 'leapfrog.distance', 'kite.duel.best'). Só sobem. */
+  records: Record<string, number>;
+  /** v0.3 — estrelas por desafio (0–3). Só sobem. */
+  challengeStars: Record<string, number>;
   createdAt: number;
   updatedAt: number;
 }
@@ -139,6 +149,10 @@ export interface MatchConfiguration {
   /** Semente para variações (posições iniciais, erros naturais do bot). */
   seed: number;
   tutorial: boolean;
+  /** v0.3 — variante do modo dentro da brincadeira (ex.: 'duel', 'training', 'challenge:lf-03', 'distance'). */
+  variant?: string;
+  /** v0.3 — parâmetros extras interpretados pela brincadeira (ex.: desafio escolhido). */
+  options?: Record<string, unknown>;
 }
 
 export type MatchOutcome = 'win' | 'loss' | 'draw';
@@ -155,6 +169,19 @@ export interface MatchResult {
   stats: Record<string, number>;
   tiebreak: boolean;
   finishedAt: number;
+  /** v0.3 — variante jogada (cópia de MatchConfiguration.variant). */
+  variant?: string;
+  /**
+   * v0.3 — desempenho normalizado (0–10) usado pelo núcleo para bônus de recompensa.
+   * Sem ele, vale o placar do jogador (bolinhas conquistadas).
+   */
+  rewardPoints?: number;
+  /** v0.3 — recordes que a brincadeira propõe (o núcleo só grava se for maior). */
+  records?: Record<string, number>;
+  /** v0.3 — estrelas propostas por desafio (o núcleo só grava se for maior). */
+  stars?: { challengeId: string; stars: number };
+  /** v0.3 — títulos e linhas de resumo prontos para a tela de resultado. */
+  summary?: { title: string; subtitle?: string; lines: { label: string; value: string }[] };
 }
 
 export interface Reward {
@@ -165,6 +192,10 @@ export interface Reward {
   levelUps: number[];
 }
 
+/**
+ * Ciclo de vida de uma sessão: criar (init) → pause/resume → fim (onFinish) → destroy (unload).
+ * destroy() deve liberar renderizador, laços de animação, áudio contínuo e ouvintes.
+ */
 export interface GameSession {
   readonly config: MatchConfiguration;
   pause(): void;
@@ -190,6 +221,10 @@ export interface GameDefinition {
   rulesets?: Ruleset[];
   defaultRulesetId?: string;
   equipment?: Equipment[];
+  /** v0.3 — nome curto do equipamento ("bolinha", "pipa", "calçado"), artigo feminino/masculino. */
+  equipmentNoun?: { one: string; many: string; article: 'a' | 'o' };
+  /** v0.3 — id do equipamento inicial gratuito. */
+  starterItemId?: ItemId;
   /** Cria uma sessão de partida montada no elemento informado. */
   createSession?(host: HTMLElement, config: MatchConfiguration, cb: GameSessionCallbacks, ctx: SessionContext): GameSession;
 }
