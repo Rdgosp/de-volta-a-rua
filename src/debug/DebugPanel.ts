@@ -115,6 +115,17 @@ export function mountDebugPanel(app: App): void {
         info,
       ),
       section(
+        'Pipa e Pula-mula',
+        h('p', { class: 'small' }, 'O FPS aparece no canto da partida. "Vencer agora" encerra a pipa ou a pula-mula contando o que já foi jogado.'),
+        h('div', {}, 'Fila da Pula-mula: ', h('strong', { 'data-testid': 'dev-lf-people' }, debugState.leapfrogPeople ? `${debugState.leapfrogPeople} pessoas` : 'normal')),
+        h('div', {},
+          btn('Fila de 20 pessoas', () => (debugState.leapfrogPeople = 20), 'dev-lf-20'),
+          btn('Fila normal', () => (debugState.leapfrogPeople = null)),
+        ),
+        h('p', { class: 'small' }, 'Vale na próxima partida ou ao recomeçar.'),
+        btn(debugState.unlockAll ? 'Travar desafios de novo' : 'Liberar todos os desafios', () => (debugState.unlockAll = !debugState.unlockAll), 'dev-unlock-all'),
+      ),
+      section(
         'Física (vale ao recomeçar)',
         slider('Atrito', 'friction', 5, 80, 1),
         slider('Restituição', 'restitution', 0.3, 1, 0.01),

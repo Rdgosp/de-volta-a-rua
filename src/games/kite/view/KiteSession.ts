@@ -1,3 +1,4 @@
+import { debugState } from '../../../debug/debugState';
 import type { Difficulty, GameSession, GameSessionCallbacks, MatchConfiguration, MatchResult, SessionContext } from '../../../core/contracts';
 import { NANDO, NandoBrain } from '../ai/nando';
 import { getKite, KITE_LOOKS } from '../equipment/catalog';
@@ -57,6 +58,7 @@ export class KiteSession implements GameSession {
   private acc = 0;
   private paused = false;
   private finishing = false;
+  private debugHandle: import('../../../debug/debugState').DebugSessionHandle | null = null;
   private destroyed = false;
   private training: boolean;
   private rules: KiteRuleParams;
@@ -97,6 +99,14 @@ export class KiteSession implements GameSession {
       this.root.append(el('div', 'mode-loading', '<p>Seu aparelho não conseguiu abrir o 3D da pipa.</p>'));
     }
     this.buildHud();
+    if (ctx.debug) {
+      this.debugHandle = {
+        restart: () => this.restart(),
+        info: () => ({ game: 'kite', variant: this.config.variant, time: Math.round(this.match?.time ?? 0), fps: this.fps.v }),
+        finishNow: () => this.finish(),
+      };
+      debugState.session = this.debugHandle;
+    }
     this.newMatch(config.tutorial);
     this.bindInput();
     document.addEventListener('visibilitychange', this.onVis);
@@ -175,6 +185,7 @@ export class KiteSession implements GameSession {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    if (debugState.session === this.debugHandle) debugState.session = null;
     cancelAnimationFrame(this.raf);
     document.removeEventListener('visibilitychange', this.onVis);
     window.removeEventListener('keydown', this.onKeyDown);
@@ -610,6 +621,7 @@ export class KiteSession implements GameSession {
     this.fps.n++;
     if (this.fps.t >= 0.5) {
       this.fps.v = Math.round(this.fps.n / this.fps.t);
+      debugState.fps = this.fps.v;
       this.fps.t = 0;
       this.fps.n = 0;
       const sc = this.scene3d ? ` · ${this.scene3d.q.level} · ${Math.round(this.scene3d.resolutionScale * 100)}%` : '';

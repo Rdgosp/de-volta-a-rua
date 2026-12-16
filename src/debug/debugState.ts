@@ -27,6 +27,8 @@ export const debugState = {
   targetCount: null as number | null,
   /** v0.3 — libera todos os desafios da Pula-mula na tela de preparação. */
   unlockAll: false,
+  /** v0.3 — Pula-mula: força o tamanho da fila (atalho de 20 pessoas). null = normal. */
+  leapfrogPeople: null as number | null,
   botDifficulty: null as Difficulty | null,
   session: null as DebugSessionHandle | null,
   logs: [] as LogEntry[],

@@ -1,3 +1,4 @@
+import { debugState } from '../../../debug/debugState';
 import type { Difficulty, GameSession, GameSessionCallbacks, MatchConfiguration, MatchResult, SessionContext } from '../../../core/contracts';
 import { getShoe } from '../equipment/catalog';
 import { LeapfrogMatch, type AttemptRecord, type CurrentAttempt, type LeapfrogVariant } from '../gameplay/LeapfrogMatch';
@@ -41,6 +42,7 @@ export class LeapfrogSession implements GameSession {
   private time = 0;
   private paused = false;
   private finishing = false;
+  private debugHandle: import('../../../debug/debugState').DebugSessionHandle | null = null;
   private destroyed = false;
   private rules: LeapfrogParams;
   private hud: Record<string, HTMLElement> = {};
@@ -72,6 +74,14 @@ export class LeapfrogSession implements GameSession {
       this.root.append(el('div', 'mode-loading', '<p>Seu aparelho não conseguiu abrir o 3D da pula-mula.</p>'));
     }
     this.buildHud();
+    if (ctx.debug) {
+      this.debugHandle = {
+        restart: () => this.restart(),
+        info: () => ({ game: 'leapfrog', variant: this.variant, attempts: this.match?.attempts.length ?? 0, people: this.cur?.people ?? null, forcePeople: debugState.leapfrogPeople, fps: this.fps.v }),
+        finishNow: () => this.finishNow(),
+      };
+      debugState.session = this.debugHandle;
+    }
     this.newMatch();
     this.bindInput();
     document.addEventListener('visibilitychange', this.onVis);
@@ -117,6 +127,7 @@ export class LeapfrogSession implements GameSession {
       difficulty: (b?.difficulty ?? 'normal') as Difficulty,
       assist: this.tutorial ? Math.max(assist, 0.6) : assist,
       seed: this.config.seed,
+      forcePeople: this.ctx.debug && debugState.leapfrogPeople ? debugState.leapfrogPeople : undefined,
     });
     this.time = 0;
     this.finishing = false;
@@ -194,6 +205,7 @@ export class LeapfrogSession implements GameSession {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    if (debugState.session === this.debugHandle) debugState.session = null;
     cancelAnimationFrame(this.raf);
     document.removeEventListener('visibilitychange', this.onVis);
     window.removeEventListener('keydown', this.onKeyDown);
@@ -489,6 +501,7 @@ export class LeapfrogSession implements GameSession {
     this.fps.n++;
     if (this.fps.t >= 0.5) {
       this.fps.v = Math.round(this.fps.n / this.fps.t);
+      debugState.fps = this.fps.v;
       this.fps.t = 0;
       this.fps.n = 0;
       const sc = this.scene3d ? ` · ${this.scene3d.q.level} · ${Math.round(this.scene3d.resolutionScale * 100)}%` : '';

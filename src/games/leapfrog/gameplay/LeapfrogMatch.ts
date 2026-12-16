@@ -43,6 +43,8 @@ export interface MatchOptions {
   difficulty: Difficulty;
   assist: number;
   seed: number;
+  /** Só debug: força o tamanho da fila em todas as tentativas. */
+  forcePeople?: number;
 }
 
 export class LeapfrogMatch {
@@ -114,6 +116,7 @@ export class LeapfrogMatch {
       people = this.challenge!.people;
       label = `Tentativa ${idx + 1}/${this.params.challengeAttempts}`;
     }
+    if (this.opts.forcePeople) people = this.opts.forcePeople;
     const spec = this.specFor(people);
     const isBot = who === 'bot';
     const course = buildCourse(spec, isBot ? 0 : this.opts.assist);

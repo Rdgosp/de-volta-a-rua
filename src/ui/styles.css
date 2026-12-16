@@ -1382,6 +1382,10 @@ button {
   z-index: 8;
   background: rgba(40, 22, 10, 0.35);
 }
+/* O botão de pausa fica acessível mesmo com a dica aberta. */
+*:has(> .coach:not(.hidden)) > .hud-top {
+  z-index: 9;
+}
 .coach-card {
   position: absolute;
   left: 50%;
