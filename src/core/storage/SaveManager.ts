@@ -2,13 +2,14 @@ import type { PlayerProfile, StorageAdapter } from '../contracts';
 import { createDefaultProfile, migrate, SAVE_VERSION, type SaveFile } from './saveSchema';
 
 /**
- * A versão experimental (v0.2, publicada em /v02/) divide o mesmo domínio com a estável.
- * Para nunca mexer no progresso da estável, ela grava em chaves próprias e, na primeira
- * abertura, só LÊ o save da estável para começar com o mesmo progresso.
+ * As versões experimentais (v0.2 em /v02/, v0.3 em /v03/) dividem o mesmo domínio com a estável.
+ * Para nunca mexer no progresso das outras, cada uma grava em chaves próprias e, na primeira
+ * abertura, só LÊ o save mais recente disponível (v0.2, senão a estável) para começar com o mesmo progresso.
  */
 const EXPERIMENTAL = typeof __CHANNEL__ !== 'undefined' && __CHANNEL__ === 'experimental';
 export const STABLE_SAVE_KEY = 'dvr.save';
-export const SAVE_KEY = EXPERIMENTAL ? 'dvr.x.save' : STABLE_SAVE_KEY;
+export const V02_SAVE_KEY = 'dvr.x.save';
+export const SAVE_KEY = EXPERIMENTAL ? 'dvr.x3.save' : STABLE_SAVE_KEY;
 export const BACKUP_KEY = `${SAVE_KEY}.backup`;
 
 export interface LoadReport {
@@ -27,13 +28,15 @@ export class SaveManager {
   lastReport: LoadReport = { source: 'new' };
   persistent: boolean;
   private listeners = new Set<(p: PlayerProfile) => void>();
+  private importKeys: string[];
 
   constructor(
     private storage: StorageAdapter,
     fallback?: StorageAdapter,
-    /** Chave de onde copiar o progresso quando ainda não há save próprio (somente leitura). */
-    private importFrom: string | null = EXPERIMENTAL ? STABLE_SAVE_KEY : null,
+    /** Chave(s) de onde copiar o progresso quando ainda não há save próprio (somente leitura, em ordem). */
+    importFrom: string | string[] | null = EXPERIMENTAL ? [V02_SAVE_KEY, STABLE_SAVE_KEY] : null,
   ) {
+    this.importKeys = importFrom == null ? [] : Array.isArray(importFrom) ? importFrom : [importFrom];
     this.persistent = storage.available();
     if (!this.persistent && fallback) this.storage = fallback;
     this.profile = this.load();
@@ -66,9 +69,10 @@ export class SaveManager {
     } catch {
       /* segue para perfil novo */
     }
-    if (this.importFrom && this.importFrom !== SAVE_KEY) {
+    for (const key of this.importKeys) {
+      if (key === SAVE_KEY) continue;
       try {
-        const imported = this.parse(this.storage.read(this.importFrom));
+        const imported = this.parse(this.storage.read(key));
         if (imported) {
           this.lastReport = { source: 'imported', warning: this.lastReport.warning };
           this.profile = imported;
@@ -76,7 +80,7 @@ export class SaveManager {
           return imported;
         }
       } catch {
-        /* save da estável ilegível: segue para perfil novo, sem tocar nele */
+        /* save de outra versão ilegível: tenta a próxima, sem tocar nele */
       }
     }
     this.lastReport = { source: 'new', warning: this.lastReport.warning };
