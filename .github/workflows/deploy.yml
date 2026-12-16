@@ -1,14 +1,15 @@
-# Publica as DUAS versões no mesmo GitHub Pages:
+# Publica as TRÊS versões no mesmo GitHub Pages:
 #   /de-volta-a-rua/       ← branch main (versão estável)
-#   /de-volta-a-rua/v02/   ← branch v0.2-pov (experiência 3D em teste)
+#   /de-volta-a-rua/v02/   ← branch v0.2-pov (primeira pessoa, aprovada; tag v0.2.0)
+#   /de-volta-a-rua/v03/   ← branch v0.3 (três brincadeiras, em teste)
 # O deploy roda sempre a partir da main (única branch liberada no ambiente github-pages).
-# Um push na v0.2-pov só testa a branch e pede um novo deploy à main.
-# Este arquivo deve ser igual nas duas branches.
+# Um push numa branch experimental só testa a branch e pede um novo deploy à main.
+# Este arquivo deve ser igual nas três branches.
 name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [main, v0.2-pov]
+    branches: [main, v0.2-pov, v0.3]
   workflow_dispatch:
 
 permissions:
@@ -20,6 +21,7 @@ concurrency:
 
 env:
   EXPERIMENTAL_BRANCH: v0.2-pov
+  V03_BRANCH: v0.3
 
 jobs:
   # Push na branch experimental: verifica e pede o deploy combinado à main.
@@ -58,6 +60,10 @@ jobs:
         with:
           ref: ${{ env.EXPERIMENTAL_BRANCH }}
           path: experimental
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.V03_BRANCH }}
+          path: v03
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
@@ -80,10 +86,21 @@ jobs:
         env:
           BASE_PATH: /${{ github.event.repository.name }}/v02/
           DVR_CHANNEL: experimental
-      - name: Junta as duas
+      - name: v0.3 — verifica e builda em /v03/
+        working-directory: v03
         run: |
-          mkdir -p stable/dist/v02
+          npm ci
+          npx tsc --noEmit
+          npx vitest run
+          npx vite build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/v03/
+          DVR_CHANNEL: experimental
+      - name: Junta as três
+        run: |
+          mkdir -p stable/dist/v02 stable/dist/v03
           cp -r experimental/dist/. stable/dist/v02/
+          cp -r v03/dist/. stable/dist/v03/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: stable/dist
@@ -94,7 +111,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        ref: [main, v0.2-pov]
+        ref: [main, v0.2-pov, v0.3]
     steps:
       - uses: actions/checkout@v4
         with:
