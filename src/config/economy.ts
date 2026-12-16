@@ -35,13 +35,15 @@ export interface VariantEconomy {
   recordBonus?: number;
   /** Bônus por estrela NOVA conquistada num desafio (estrelas já ganhas não pagam de novo). */
   coinsPerNewStar?: number;
+  /** Multiplicador extra de Tostões ao repetir um desafio já vencido sem estrela nova. */
+  replayCoinsMul?: number;
 }
 export const VARIANT_ECONOMY: Record<string, VariantEconomy> = {
   default: { coinsMul: 1, xpMul: 1 },
   'kite:duel': { coinsMul: 1, xpMul: 1 },
   'kite:training': { coinsMul: 0, xpMul: 0.25 },
   'leapfrog:duel': { coinsMul: 1, xpMul: 1 },
-  'leapfrog:challenge': { coinsMul: 0.4, xpMul: 0.6, coinsPerNewStar: 20 },
+  'leapfrog:challenge': { coinsMul: 0.4, xpMul: 0.6, coinsPerNewStar: 20, replayCoinsMul: 0.25 },
   'leapfrog:distance': { coinsMul: 0.2, xpMul: 0.4, recordBonus: 30 },
 };
 export const variantEconomy = (gameId: string, variant?: string): VariantEconomy => {

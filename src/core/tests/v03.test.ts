@@ -71,6 +71,12 @@ describe('v0.3 — save, economia e isolamento', () => {
     // segunda vez com as mesmas 2 estrelas: paga menos (sem bônus de estrela nova)
     expect(p.coins - coinsAfterFirst).toBeLessThan(a.granted ? a.reward.coins : 0);
     expect(p.challengeStars.lf01 ?? p.challengeStars['lf-01']).toBe(2);
+    // win (50) + 7 pontos × 2, × 0,4 do desafio × 0,25 de repetição = 5 + 1 (arredondado)
+    expect(p.coins - coinsAfterFirst).toBe(Math.round(50 * 0.4 * 0.25) + Math.round(7 * 2 * 0.4 * 0.25));
+    // repetir e ganhar a 3ª estrela volta a pagar normal + a estrela nova
+    const c0 = p.coins;
+    claimReward(p, { ...r, matchId: 'terceira', stars: { challengeId: 'lf-01', stars: 3 } }, 'me');
+    expect(p.coins - c0).toBe(Math.round(50 * 0.4) + Math.round(7 * 2 * 0.4) + 20);
   });
 
   it('comprar um calçado ou uma habilidade não mexe nas outras brincadeiras', () => {

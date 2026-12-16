@@ -27,15 +27,18 @@ export function computeReward(result: MatchResult, humanId: string, opts: { prem
   const points = performancePoints(result, humanId);
   const ve = variantEconomy(result.gameId, result.variant);
   const reasons: Reward['reasons'] = [];
+  const imp = improvements(opts.profile, result);
+  // Repetir um desafio já vencido sem ganhar estrela nova paga só uma fração (evita "farm" no desafio mais curto).
+  const replay = ve.replayCoinsMul != null && !!result.stars && imp.newStars === 0 && (opts.profile?.challengeStars?.[result.stars.challengeId] ?? 0) > 0;
+  const cm = ve.coinsMul * (replay ? ve.replayCoinsMul! : 1);
   const outcomeLabel = { win: 'Vitória', loss: 'Participação', draw: 'Empate' }[result.outcome];
   const outcomeXp = ECONOMY.xpBase + (result.outcome === 'win' ? ECONOMY.xpWinBonus : result.outcome === 'draw' ? ECONOMY.xpDrawBonus : 0);
   const label = result.variant?.startsWith('training') ? 'Treino' : outcomeLabel;
-  reasons.push({ label, coins: Math.round(ECONOMY.coinsByOutcome[result.outcome] * ve.coinsMul), xp: Math.round(outcomeXp * ve.xpMul) });
+  reasons.push({ label: replay ? `${label} (desafio repetido)` : label, coins: Math.round(ECONOMY.coinsByOutcome[result.outcome] * cm), xp: Math.round(outcomeXp * ve.xpMul) });
   if (points > 0) {
     const text = (POINT_LABELS[result.gameId] ?? POINT_LABELS.marbles)(points);
-    reasons.push({ label: text, coins: Math.round(points * ECONOMY.coinsPerPoint * ve.coinsMul), xp: Math.round(points * ECONOMY.xpPerPoint * ve.xpMul) });
+    reasons.push({ label: text, coins: Math.round(points * ECONOMY.coinsPerPoint * cm), xp: Math.round(points * ECONOMY.xpPerPoint * ve.xpMul) });
   }
-  const imp = improvements(opts.profile, result);
   if (ve.recordBonus && imp.records.length) reasons.push({ label: 'Novo recorde', coins: ve.recordBonus, xp: 10 });
   if (ve.coinsPerNewStar && imp.newStars > 0) reasons.push({ label: `${imp.newStars} estrela${imp.newStars > 1 ? 's' : ''} nova${imp.newStars > 1 ? 's' : ''}`, coins: imp.newStars * ve.coinsPerNewStar, xp: imp.newStars * 10 });
   let coins = reasons.reduce((s, r) => s + r.coins, 0);

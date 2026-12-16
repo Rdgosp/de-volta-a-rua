@@ -26,6 +26,16 @@
 - Progresso da versão de teste é separado: o que se ganha em `/v02/` não aparece na estável.
 - Sensibilidade, ângulos de câmera e conforto ainda precisam de ajuste com o dedo de verdade.
 
+## v0.3 (experimental, /v03/)
+- **Não testada em celular físico.** O desempenho medido (~60 FPS nas duas cenas) é de emulação num PC; ver `MOBILE_TESTING_V03.md`.
+- Pula-mula: nos desafios com 1 pessoa a corrida até a marca leva cerca de 4,3 s, o que pode parecer longo.
+- Pula-mula: corpo visto de fora (Perninha) sem ciclo de passos. É uma pose parada que desliza; a mula não reage quando alguém passa.
+- Pipa: o controle com um polegar e a força do vento ainda precisam de ajuste com o dedo de verdade.
+- Nando e Perninha são bonecos procedurais simples. Os modelos com rosto dependem de decisão do proprietário (`ASSET_MASTER_LIST.md`).
+- Sem partículas (poeira, confete) nesta versão.
+- O teste de interface "primeira vez: 1 toque em JOGAR…" em 320×568 falhou 1 vez com a máquina sob carga total e passou ao repetir.
+- Economia das brincadeiras novas é provisória; o desafio 11 (20 pessoas) exige melhorias altas.
+
 ## Publicação (v0.1)
 - URL pública verificada em 2026-12-15: https://rdgosp.github.io/de-volta-a-rua/ — home, service worker,
   recarga offline e partida guiada passaram (`npm run test:live`, Chromium com perfil Pixel 7 emulado).
