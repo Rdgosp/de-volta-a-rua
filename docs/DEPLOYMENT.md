@@ -41,8 +41,9 @@ Conferir a URL publicada: `npm run test:live`.
 | `/de-volta-a-rua/` | `main` | `BASE_PATH=/de-volta-a-rua/` |
 | `/de-volta-a-rua/v02/` | `v0.2-pov` | `BASE_PATH=/de-volta-a-rua/v02/ DVR_CHANNEL=experimental` |
 | `/de-volta-a-rua/v03/` | `v0.3` | `BASE_PATH=/de-volta-a-rua/v03/ DVR_CHANNEL=experimental` |
+| `/de-volta-a-rua/v04/` | `v0.4` | `BASE_PATH=/de-volta-a-rua/v04/ DVR_CHANNEL=experimental` (save `dvr.x4.save`, cache `dvrx4-`) |
 
-- O workflow (`deploy.yml`, **igual nas três branches**) roda o deploy sempre pela `main`: faz checkout das três, testa, builda e copia as experimentais para `dist/v02/` e `dist/v03/`.
+- O workflow (`deploy.yml`, **igual na `main` e na branch em teste**) roda o deploy sempre pela `main`: faz checkout das quatro, testa, builda e copia as experimentais para `dist/v02/`, `dist/v03/` e `dist/v04/`.
 - Push na `v0.2-pov` ou na `v0.3` roda os testes da branch e dispara o deploy da `main`.
 - Na branch `v0.3`, `DVR_CHANNEL=experimental` usa o save `dvr.x3.save` e o prefixo de cache `dvrx3-` (não colide com `dvrx-` da v0.2 nem com `dvr-` da estável). Na primeira abertura ela só **lê** o save da v0.2 ou da estável.
 - `DVR_CHANNEL=experimental` muda: chave do save (`dvr.x.save`), prefixo de cache (`dvrx-`), nome do app instalado.

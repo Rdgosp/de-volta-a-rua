@@ -5,11 +5,11 @@ import path from 'node:path';
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 const BUILD_ID = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
 const APP_VERSION = pkg.version;
-/** 'experimental' na build da v0.3 publicada em /v03/ (save e cache próprios). */
+/** 'experimental' na build da v0.4 publicada em /v04/ (save e cache próprios). */
 const CHANNEL = process.env.DVR_CHANNEL === 'experimental' ? 'experimental' : 'stable';
-const CACHE_PREFIX = CHANNEL === 'experimental' ? 'dvrx3-' : 'dvr-';
-const EXP_NAME = 'De Volta à Rua v0.3 (teste)';
-const EXP_SHORT = 'Rua v0.3 (teste)';
+const CACHE_PREFIX = CHANNEL === 'experimental' ? 'dvrx4-' : 'dvr-';
+const EXP_NAME = 'De Volta à Rua v0.4 (teste)';
+const EXP_SHORT = 'Rua v0.4 (teste)';
 
 /**
  * Gera o service worker (dist/sw.js) depois do bundle, com a lista exata

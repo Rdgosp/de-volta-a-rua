@@ -2,14 +2,15 @@ import type { PlayerProfile, StorageAdapter } from '../contracts';
 import { createDefaultProfile, migrate, SAVE_VERSION, type SaveFile } from './saveSchema';
 
 /**
- * As versões experimentais (v0.2 em /v02/, v0.3 em /v03/) dividem o mesmo domínio com a estável.
+ * As versões experimentais (v0.2 em /v02/, v0.3 em /v03/, v0.4 em /v04/) dividem o mesmo domínio com a estável.
  * Para nunca mexer no progresso das outras, cada uma grava em chaves próprias e, na primeira
- * abertura, só LÊ o save mais recente disponível (v0.2, senão a estável) para começar com o mesmo progresso.
+ * abertura, só LÊ o save mais recente disponível (v0.3, senão v0.2, senão a estável) para começar com o mesmo progresso.
  */
 const EXPERIMENTAL = typeof __CHANNEL__ !== 'undefined' && __CHANNEL__ === 'experimental';
 export const STABLE_SAVE_KEY = 'dvr.save';
 export const V02_SAVE_KEY = 'dvr.x.save';
-export const SAVE_KEY = EXPERIMENTAL ? 'dvr.x3.save' : STABLE_SAVE_KEY;
+export const V03_SAVE_KEY = 'dvr.x3.save';
+export const SAVE_KEY = EXPERIMENTAL ? 'dvr.x4.save' : STABLE_SAVE_KEY;
 export const BACKUP_KEY = `${SAVE_KEY}.backup`;
 
 export interface LoadReport {
@@ -34,7 +35,7 @@ export class SaveManager {
     private storage: StorageAdapter,
     fallback?: StorageAdapter,
     /** Chave(s) de onde copiar o progresso quando ainda não há save próprio (somente leitura, em ordem). */
-    importFrom: string | string[] | null = EXPERIMENTAL ? [V02_SAVE_KEY, STABLE_SAVE_KEY] : null,
+    importFrom: string | string[] | null = EXPERIMENTAL ? [V03_SAVE_KEY, V02_SAVE_KEY, STABLE_SAVE_KEY] : null,
   ) {
     this.importKeys = importFrom == null ? [] : Array.isArray(importFrom) ? importFrom : [importFrom];
     this.persistent = storage.available();
