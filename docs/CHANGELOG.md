@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.4.0-alpha.1 — 2026-12-16 (experimental, branch `v0.4`, ainda não publicada)
+Mudança de tela e de controle depois do teste no celular. O pedido dizia "9:16"; foi lido como **celular deitado (16:9)**, porque é o formato que comporta dois joysticks.
+- **Tela deitada**: o manifesto pede paisagem e o app tenta travar a orientação no primeiro toque. Com o celular em pé aparece "Gire o celular para jogar deitado".
+- **Dois joysticks, mesmo padrão nas três brincadeiras** (`core/input/DualSticks.ts`): **esquerdo = DIREÇÃO**, **direito = FORÇA/LINHA**. Os joysticks aparecem onde o polegar encosta. Soltar o direito lança (tiro da bolinha, pulo da pula-mula).
+  - Bolinha: esquerdo mira, direito puxa para baixo e solta para atirar. Deslizar no meio da tela continua mudando de lugar.
+  - Pipa: esquerdo dirige a pipa, direito para baixo puxa a linha e para cima solta (dá linha).
+  - Pula-mula: direito para cima corre (faixa boa perto de ¾) e soltar na marca de giz pula; esquerdo leva para os lados no ar. O botão "Correr no automático" continua.
+- **Pipa**
+  - As linhas agora são fitas mais visíveis e ficam amarelas quando chegam perto.
+  - Um anel amarelo marca onde elas se cruzam, e o aviso diz "Linhas cruzando! PUXE agora".
+  - O cruzamento passou a contar pelas linhas, não só pelas pipas encostando.
+  - Quando a firmeza acaba, a linha **arrebenta**: a pipa cai rodando, a linha fica frouxa e a câmera acompanha a queda por cerca de 4 s antes do resultado. A partida não recomeça mais do nada.
+  - Continua ficcional: é só uma barra de firmeza, nada corta de verdade.
+- **Pula-mula**
+  - Depois do pulo a câmera sai da primeira pessoa e gira cerca de 90° para a **visão de lado**, na beira da rua. Assim dá para ver o corpo passando por cima da mula, o que prepara as futuras placas em alturas diferentes.
+  - A força de corrida agora vem do joystick e muda a distância do pulo. O ritmo automático da v0.3 continua para o Perninha e para o botão automático.
+- Painel DEV: "Vencer/Perder agora" no duelo da pipa arrebenta a linha de um dos dois, para ver a queda.
+- Testes:
+  - 92 unitários (novos: cruzamento das linhas, linha proporcional ao joystick, fluxo do corte, força de corrida);
+  - 35 de interface, agora em três telas deitadas: 568×320, 812×375 e 932×430.
+- Save **não** mudou (continua v3).
+
 ## v0.3.0 — 2026-12-16 (experimental, branch `v0.3`, publicada em `/v03/`)
 Expansão do universo jogável: três brincadeiras no mesmo núcleo. A estável (`/`) e a `/v02/` não mudam.
 - **Tela Brincadeiras**: Bolinha, Pipa e Pula-mula com "Jogar" imediato; Pião como "EM BREVE". Revanche sem voltar ao menu.

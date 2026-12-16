@@ -3,6 +3,7 @@ import type { Difficulty, GameSession, GameSessionCallbacks, MatchConfiguration,
 import { getShoe } from '../equipment/catalog';
 import { LeapfrogMatch, type AttemptRecord, type CurrentAttempt, type LeapfrogVariant } from '../gameplay/LeapfrogMatch';
 import { DT, FAIL_TEXT, type JumperStats } from '../physics/jump';
+import { DualSticks } from '../../../core/input/DualSticks';
 import type { LeapfrogParams } from '../rules/rulesets';
 import { LeapfrogScene3D } from '../scene/LeapfrogScene3D';
 
@@ -50,6 +51,9 @@ export class LeapfrogSession implements GameSession {
   private afterTimer = 0;
   private drag: { id: number; ox: number } | null = null;
   private dragSteer = 0;
+  private sticks!: DualSticks;
+  /** O jogador já usou o joystick da FORÇA nesta tentativa (senão a corrida é automática). */
+  private throttleLatch: number | undefined = undefined;
   private keys = new Set<string>();
   private fps = { t: 0, n: 0, v: 0 };
   private tutorial: boolean;
@@ -149,6 +153,8 @@ export class LeapfrogSession implements GameSession {
     this.stage = 'prep';
     this.drag = null;
     this.dragSteer = 0;
+    this.throttleLatch = undefined;
+    this.sticks?.reset();
     this.updateHud();
     const ch = this.match.challenge;
     const isBot = c.who === 'bot';
@@ -157,10 +163,10 @@ export class LeapfrogSession implements GameSession {
     if (isBot) text = 'Olhe como ele pula. Depois é a sua vez.';
     else if (this.tutorial && c.index === 0)
       text =
-        'A corrida é automática. Quando chegar na <b>marca de giz</b>, <b>toque na tela</b> para pular. No ar, <b>arraste para os lados</b> e pouse dentro do <b>quadrado amarelo</b>.';
+        'Deite o celular. Empurre a <b>FORÇA</b> (joystick da direita) para cima para correr: a faixa boa é perto de <b>¾</b>. Na <b>marca de giz</b>, <b>solte</b> para pular. No ar, a <b>DIREÇÃO</b> (esquerda) leva para os lados. Pouse no <b>quadrado amarelo</b>. Depois do pulo a câmera vira de lado para você ver se passou por cima.';
     else if (ch) text = ch.tip;
     else text = `${c.people} ${c.people === 1 ? 'pessoa' : 'pessoas'} na fila. Pouse dentro do quadrado.`;
-    const btn = isBot ? '' : `<button class="btn btn-primary" data-act="go" data-testid="leapfrog-go">Toque para correr</button>`;
+    const btn = isBot ? '' : `<button class="btn btn-primary" data-act="go" data-testid="leapfrog-go">Correr no automático</button><small class="lf-card-or">ou empurre a FORÇA para cima</small>`;
     this.hud.card.innerHTML = `<div class="lf-card paper" data-testid="leapfrog-card"><span class="lf-card-step">${c.label}</span><h3>${title}</h3><p>${text}</p>${btn}</div>`;
     this.hud.card.classList.remove('hidden');
     if (isBot) this.afterTimer = 1.3;
@@ -182,11 +188,22 @@ export class LeapfrogSession implements GameSession {
     if (!c.jump.tap() && c.jump.toMark > 0) this.showBanner('Ainda não… espere a marca', 'bad', 0.8);
   }
 
+  /** Dedo solto do joystick da FORÇA: é o pulo (como na Bolinha, soltar = lançar). */
+  private onStickRelease(side: 'left' | 'right', last: { y: number }): void {
+    if (side !== 'right') return;
+    const c = this.cur;
+    if (!c || c.who !== 'human' || this.stage !== 'jump' || c.jump.phase !== 'run') return;
+    // se soltou cedo, a corrida continua na última força
+    this.throttleLatch = Math.max(0, Math.min(1, last.y));
+    this.tapJump();
+  }
+
   // ---------------- ciclo de vida ----------------
 
   pause(auto = false): void {
     if (this.paused || this.finishing || this.destroyed) return;
     this.paused = true;
+    this.sticks?.reset();
     this.hud.pause.classList.remove('hidden');
     this.hud.pauseTitle.textContent = auto ? 'Jogo pausado' : 'Pausa';
   }
@@ -211,6 +228,7 @@ export class LeapfrogSession implements GameSession {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    this.sticks?.destroy();
     this.scene3d?.dispose();
     this.scene3d = null;
     this.root.remove();
@@ -223,10 +241,24 @@ export class LeapfrogSession implements GameSession {
 
   private bindInput(): void {
     const area = this.root;
+    this.sticks = new DualSticks(area, {
+      left: { label: 'DIREÇÃO', axis: 'x', hint: 'no ar: para os lados' },
+      right: { label: 'FORÇA', axis: 'y', hint: 'cima corre · solte para pular' },
+      ignore: 'button, .lf-card, .pause-overlay, .hud-top',
+      onPress: (side) => {
+        this.ctx.audio.unlock();
+        if (side === 'right' && this.stage === 'prep' && this.cur?.who === 'human') {
+          this.throttleLatch = 0;
+          this.startRun();
+        }
+      },
+      onRelease: (side, last) => this.onStickRelease(side, last),
+    });
+    // toque fora dos joysticks (faixa do meio) continua valendo: corre no automático / pula
     area.addEventListener('pointerdown', (e) => {
       if (this.paused || this.finishing) return;
       const t = e.target as HTMLElement;
-      if (t.closest('button, .pause-overlay, .hud-top')) return;
+      if (t.closest('button, .pause-overlay, .hud-top, .ds-zone')) return;
       this.ctx.audio.unlock();
       if (this.stage === 'prep' && this.cur?.who === 'human') return this.startRun();
       this.tapJump();
@@ -269,11 +301,13 @@ export class LeapfrogSession implements GameSession {
   };
   private onBlur = () => {
     this.keys.clear();
+    this.sticks?.reset();
     this.drag = null;
     this.dragSteer = 0;
   };
   private steerInput(): number {
-    let x = this.dragSteer;
+    const L = this.sticks.left;
+    let x = L.active ? L.x : this.dragSteer;
     if (this.keys.has('arrowleft') || this.keys.has('a')) x = -1;
     if (this.keys.has('arrowright') || this.keys.has('d')) x = 1;
     return x;
@@ -312,7 +346,12 @@ export class LeapfrogSession implements GameSession {
     const slow = this.tutorial && c.index === 0 && c.who === 'human' && j.phase === 'run' && j.toMark < 2.2;
     this.slowMo = slow ? 0.35 : 1;
     this.acc += dt * this.slowMo;
-    if (c.who === 'human') j.steer = this.steerInput();
+    if (c.who === 'human') {
+      j.steer = this.steerInput();
+      const R = this.sticks.right;
+      if (R.active) this.throttleLatch = Math.max(0, R.y);
+      j.throttle = this.throttleLatch;
+    }
     while (this.acc >= DT && !j.done) {
       this.acc -= DT;
       if (c.brain) c.brain.control(DT);
@@ -360,7 +399,17 @@ export class LeapfrogSession implements GameSession {
     this.showBanner(txt, r.who === 'bot' ? 'good' : r.score >= 85 ? 'gold' : 'good', 1.8);
   }
 
+  private syncSticks(): void {
+    const c = this.cur;
+    const mine = !!c && c.who === 'human';
+    const live = mine && (this.stage === 'prep' || (this.stage === 'jump' && (c!.jump.phase === 'run' || c!.jump.phase === 'air')));
+    this.sticks.setEnabled(live && !this.paused && !this.finishing);
+    const ph = c?.jump.phase;
+    this.sticks.highlight(!mine ? null : this.stage === 'prep' || ph === 'run' ? 'right' : ph === 'air' ? 'left' : null);
+  }
+
   private render(dt: number): void {
+    this.syncSticks();
     const s = this.scene3d;
     const c = this.cur;
     if (!s || !c) return;
@@ -396,7 +445,7 @@ export class LeapfrogSession implements GameSession {
     banner.setAttribute('aria-live', 'polite');
     const meter = el('div', 'lf-meter hidden', '<span class="lf-meter-track"><i class="lf-meter-zone"></i><b class="lf-meter-dot"></b></span><span class="lf-meter-label">marca</span>');
     meter.dataset.testid = 'leapfrog-meter';
-    const steer = el('div', 'lf-steer hidden', '<span>◀</span><small>arraste para os lados</small><span>▶</span>');
+    const steer = el('div', 'lf-steer hidden', '<span>◀</span><small>DIREÇÃO para os lados</small><span>▶</span>');
     steer.setAttribute('aria-hidden', 'true');
     const card = el('div', 'lf-cardwrap hidden');
     card.addEventListener('click', (e) => {
@@ -482,7 +531,12 @@ export class LeapfrogSession implements GameSession {
     h.zone.style.width = `${zw * 2 * 100}%`;
     const near = j.toMark <= winM;
     h.meter.classList.toggle('now', near);
-    h.meterLabel.textContent = near ? 'PULE!' : 'marca';
+    let label = 'marca';
+    if (j.throttle !== undefined) {
+      const ratio = j.paceTarget / Math.max(0.1, j.vTarget);
+      label = ratio < 0.88 ? 'marca · corra mais' : ratio > 1.12 ? 'marca · forte demais' : 'marca · ritmo bom';
+    }
+    h.meterLabel.textContent = near ? (j.throttle !== undefined ? 'SOLTE!' : 'PULE!') : label;
   }
 
   private showBanner(text: string, tone: 'good' | 'bad' | 'gold', sec: number): void {

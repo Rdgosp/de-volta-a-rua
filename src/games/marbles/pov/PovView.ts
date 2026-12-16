@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DualSticks, type StickState } from '../../../core/input/DualSticks';
 import type { MatchEvent } from '../gameplay/MatchController';
 import type { Body, PhysicsWorld } from '../physics/world';
 import type { AimVisual } from '../render/Renderer';
@@ -119,6 +120,10 @@ export class PovView implements MarblesView {
   private pointerId: number | null = null;
   private start = { x: 0, y: 0, yaw: FORWARD, shooterX: 0 };
   private aim: AimVisual | null = null;
+  // v0.4: joysticks — esquerdo gira a mira, direito puxa (força) e lança ao soltar
+  private sticks: DualSticks;
+  private stickAim = false;
+  private aimYaw = FORWARD;
 
   private tmpV = new THREE.Vector3();
 
@@ -203,6 +208,14 @@ export class PovView implements MarblesView {
     this.power.appendChild(this.powerFill);
     this.overlay.appendChild(this.power);
     host.appendChild(this.overlay);
+
+    this.sticks = new DualSticks(host, {
+      left: { label: 'DIREÇÃO', axis: 'x', hint: 'para os lados' },
+      right: { label: 'FORÇA', axis: 'y', hint: 'puxe para baixo e solte' },
+      ignore: 'button, .overlay, .hud-top, .coach-card',
+      onPress: (side) => this.onStickPress(side),
+      onRelease: (side, last) => this.onStickRelease(side, last),
+    });
 
     this.bindInput();
     this.resize();
@@ -289,6 +302,7 @@ export class PovView implements MarblesView {
   frame(world: PhysicsWorld, dt: number, aim: AimVisual | null, st: ViewFrameState): void {
     if (this.destroyed || this.lost) return;
     if (aim) this.lastAim = aim;
+    this.stickFrame(dt);
     if (this.adaptive.sample(dt)) this.renderer.setPixelRatio(this.baseDpr * this.adaptive.scale);
     this.syncMarbles(world, dt);
     this.updateFigures(world, dt, aim);
@@ -314,6 +328,8 @@ export class PovView implements MarblesView {
     }
     this.pointerId = null;
     this.mode = 'idle';
+    this.stickAim = false;
+    this.sticks.reset();
     this.power.classList.remove('show');
     if (this.aim) {
       this.aim = null;
@@ -325,6 +341,7 @@ export class PovView implements MarblesView {
     if (this.destroyed) return;
     this.destroyed = true;
     this.cancelInput();
+    this.sticks.destroy();
     this.ro?.disconnect();
     window.removeEventListener('resize', this.resize);
     for (const n of this.marbles.values()) n.g.removeFromParent();
@@ -427,7 +444,7 @@ export class PovView implements MarblesView {
       handVisible = true;
       const yaw = this.aim?.angle ?? this.viewYaw;
       this.placeHand(this.hand.root, s.x, s.y, yaw);
-      if (this.mode === 'aim' && this.aim) this.handAnim.hold(lerpPose(POSES.rest, POSES.cocked, Math.min(1, this.aim.power * 1.2)));
+      if ((this.mode === 'aim' || this.stickAim) && this.aim) this.handAnim.hold(lerpPose(POSES.rest, POSES.cocked, Math.min(1, this.aim.power * 1.2)));
     } else if (!botTurn && this.handSpot && (rolling || this.handAwayTimer > 0)) {
       handVisible = true;
       this.placeHand(this.hand.root, this.handSpot.x, this.handSpot.y, this.handSpot.yaw);
@@ -563,7 +580,7 @@ export class PovView implements MarblesView {
       mode = 'opponent';
       const yaw = aim?.owner === 'bot' ? aim.angle : this.defaultYaw(anchor);
       target = opponentCamera(anchor, yaw, FIELD.triangleCenter);
-    } else if (this.mode === 'aim' && this.aim) {
+    } else if ((this.mode === 'aim' || this.stickAim) && this.aim) {
       mode = 'aim';
       target = crouchCamera(anchor, this.aim.angle, 'aim');
     } else {
@@ -612,6 +629,67 @@ export class PovView implements MarblesView {
     const fy = sy / w;
     const k = 0.55;
     return { x: c.x + (fx - c.x) * k, y: Math.max(FIELD.curbY + 6, c.y + (fy - c.y) * k) };
+  }
+
+  // ---------- joysticks (v0.4) ----------
+
+  private onStickPress(side: 'left' | 'right'): void {
+    this.vh.unlockAudio();
+    if (this.pointerId !== null) this.cancelInput();
+    // começa sempre de onde a visão está olhando
+    const other = side === 'left' ? this.sticks.right : this.sticks.left;
+    if (!this.stickAim && !other.active) this.aimYaw = this.viewYaw;
+  }
+
+  private onStickRelease(side: 'left' | 'right', last: StickState): void {
+    if (side !== 'right') return;
+    const aim = this.aim;
+    const power = Math.max(0, -last.y);
+    if (!this.vh.canAct() || !aim) return;
+    if (power >= this.vh.minPower() + 0.03) {
+      this.lastAim = { ...aim, power };
+      this.stickAim = false;
+      this.aim = null;
+      this.vh.setAim(null);
+      this.power.classList.remove('show');
+      if (this.vh.shoot(aim.angle, power)) this.vh.hint('');
+    } else if (power > 0.02) {
+      this.handAnim.go(POSES.rest, 0.2);
+      this.vh.hint('Cancelado — puxe mais o joystick da FORÇA');
+    }
+  }
+
+  /** Lê os dois joysticks a cada quadro. Só gera INTENÇÕES (mira e força), como o gesto antigo. */
+  private stickFrame(dt: number): void {
+    const can = this.vh.canAct() && !!this.vh.match.shooter;
+    this.sticks.setEnabled(can);
+    const L = this.sticks.left;
+    const R = this.sticks.right;
+    if (!can || this.mode !== 'idle' || (!L.active && !R.active)) {
+      if (this.stickAim) {
+        this.stickAim = false;
+        this.power.classList.remove('show');
+        if (this.aim) {
+          this.aim = null;
+          this.vh.setAim(null);
+        }
+      }
+      return;
+    }
+    if (L.active && L.x !== 0) {
+      // curva suave: perto do centro gira devagar (ajuste fino), na beirada gira rápido
+      const rate = Math.sign(L.x) * L.x * L.x * 1.5 * this.vh.settings.cameraSensitivity;
+      this.aimYaw = wrapAngle(this.aimYaw + rate * dt);
+    }
+    const power = Math.max(0, -R.y);
+    const belowMin = power < this.vh.minPower() + 0.03;
+    this.stickAim = true;
+    this.viewYaw = this.aimYaw;
+    this.aim = { owner: 'human', angle: this.aimYaw, power, belowMin, preview: this.vh.previewFor(this.aimYaw, Math.max(power, 0.25)) };
+    this.vh.setAim(this.aim);
+    this.power.classList.toggle('show', R.active);
+    this.power.classList.toggle('weak', belowMin);
+    this.powerFill.style.transform = `scaleX(${power.toFixed(3)})`;
   }
 
   // ---------- entrada ----------

@@ -95,7 +95,7 @@ export type JumpPhase = 'ready' | 'run' | 'air' | 'landed' | 'failed';
 export type FailReason = 'no-jump' | 'late' | 'blocked' | 'short' | 'long' | 'side' | 'gap';
 
 export const FAIL_TEXT: Record<FailReason, string> = {
-  'no-jump': 'Não pulou! Toque na marca de giz.',
+  'no-jump': 'Não pulou! Solte o joystick da FORÇA na marca de giz.',
   late: 'Passou da marca antes de pular.',
   blocked: 'Faltou altura — parou em cima da mula.',
   short: 'Pousou antes do quadrado.',
@@ -124,8 +124,17 @@ export interface LandingInfo {
   length: number;
 }
 
+/** Força da corrida que acerta o passo ideal (joystick direito a ¾). */
+export const IDEAL_THROTTLE = 0.75;
+
 export class Jump {
   phase: JumpPhase = 'ready';
+  /**
+   * v0.4: força da corrida vinda do joystick direito (0…1). `undefined` = passo automático (acerta o
+   * meio do quadrado, como na v0.3 — é o que o Perninha e o botão "Correr no automático" usam).
+   * Em ¾ a corrida fica no passo ideal; mais forte passa do quadrado, mais fraco fica curto.
+   */
+  throttle: number | undefined = undefined;
   t = 0;
   s: number;
   x = 0;
@@ -174,6 +183,15 @@ export class Jump {
     this.accel = (this.vTarget * this.vTarget) / (2 * p.accelDistance);
   }
 
+  /** Velocidade que a corrida busca agora (depende da força; a ajuda de iniciante puxa para o ideal). */
+  get paceTarget(): number {
+    if (this.throttle === undefined) return this.vTarget;
+    const t0 = Math.max(0, Math.min(1, this.throttle));
+    const a = Math.max(0, Math.min(1, this.assist));
+    const t = t0 + (IDEAL_THROTTLE - t0) * 0.5 * a;
+    return Math.min(this.vTarget * (0.4 + 0.8 * t), Math.max(this.vmax, this.vTarget) * 1.15);
+  }
+
   start(): void {
     if (this.phase === 'ready') this.phase = 'run';
   }
@@ -210,7 +228,13 @@ export class Jump {
     this.pending = {};
     if (this.phase === 'run') {
       this.t += dt;
-      this.speed = Math.min(this.vTarget, Math.max(0.6, this.accel * this.t));
+      if (this.throttle === undefined) this.speed = Math.min(this.vTarget, Math.max(0.6, this.accel * this.t));
+      else {
+        const tgt = this.paceTarget;
+        if (this.speed < tgt) this.speed = Math.min(tgt, this.speed + this.accel * dt);
+        else this.speed = Math.max(tgt, this.speed - 1.5 * this.accel * dt);
+        this.speed = Math.max(0.6, this.speed);
+      }
       this.s += this.speed * dt;
       this.stepAcc += this.speed * dt;
       if (this.stepAcc > 1.35) {

@@ -348,7 +348,7 @@ export class MarblesScene implements GameSession {
     if (msg) this.banner(msg, 1200);
     if (this.humanTurn) {
       const pov = this.view?.kind === '3d';
-      if (pov) this.hint(m.canPlace ? 'Deslize para mudar de lugar · segure a mão e puxe para baixo' : 'Segure a mão, puxe para baixo e solte');
+      if (pov) this.hint(m.canPlace ? 'Deslize no meio da tela para mudar de lugar · esquerdo mira, direito dá força' : 'Joystick esquerdo mira · direito: puxe para baixo e solte');
       else this.hint(m.canPlace ? 'Toque na linha para mudar de lugar · puxe a bolinha para trás' : 'Puxe para trás e solte para lançar');
       this.maybeCoach();
     } else {
@@ -475,7 +475,7 @@ export class MarblesScene implements GameSession {
         t: 'Como jogar',
         b:
           this.view?.kind === '3d'
-            ? '<b>Encoste o dedo na sua mão</b> e segure. Arraste <b>para os lados</b> para mirar e <b>para baixo</b> para dar força. <b>Solte</b> para lançar. Voltar o dedo até o começo cancela.'
+            ? 'Deite o celular. O <b>joystick da esquerda</b> é a <b>DIREÇÃO</b>: para os lados gira a mira. O <b>da direita</b> é a <b>FORÇA</b>: puxe para baixo e <b>solte</b> para lançar. Voltar o dedo ao centro antes de soltar cancela.'
             : 'Encoste o dedo e <b>puxe para trás</b>, como um estilingue. A linha mostra para onde a bolinha vai e o arco mostra a força. <b>Solte</b> para lançar. Voltar o dedo até o começo cancela.',
         hand: true,
       },
@@ -484,7 +484,7 @@ export class MarblesScene implements GameSession {
         t: 'Posição',
         b:
           this.view?.kind === '3d'
-            ? 'Antes do primeiro tiro da vez, <b>deslize o dedo para os lados</b> (longe da mão) para andar pela linha. Quem fizer mais pontos em 2 minutos vence!'
+            ? 'Antes do primeiro tiro da vez, <b>deslize o dedo no meio da tela</b> (fora dos joysticks) para andar pela linha. Quem fizer mais pontos em 2 minutos vence!'
             : 'Antes do primeiro tiro da vez, <b>toque na linha</b> e arraste para escolher de onde lançar. Quem fizer mais pontos em 2 minutos vence!',
         hand: false,
       },

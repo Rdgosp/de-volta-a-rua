@@ -25,7 +25,11 @@ export interface KiteFrame {
     tension: number;
     shaken: number;
     visible: boolean;
+    /** Linha arrebentada: ponto onde partiu (a linha cai frouxa até ele) e giro da pipa solta. */
+    cut?: { breakAt: Vec3; spin: number; t: number } | null;
   }[];
+  /** Linhas perto de cruzar: ponto mais próximo e quão perto (0 = longe, 1 = cruzando). */
+  cross?: { at: Vec3; closeness: number } | null;
   pulling: boolean;
   /** −1…1: quanto a linha está entrando (+) ou saindo (−), para girar a lata. */
   reel: number;
@@ -46,6 +50,10 @@ export class KiteScene3D {
   private nandoBody: HumanCrowd | null = null;
   private kites: KiteMesh[] = [];
   private lines: KiteLine[] = [];
+  /** Pedaço de linha que fica preso na pipa cortada. */
+  private loose: KiteLine[] = [];
+  private crossMark: THREE.Sprite;
+  private crossPulse = 0;
   private hand: HandRig;
   private lineHand: HandRig;
   private handAnim = new HandAnimator();
@@ -133,6 +141,10 @@ export class KiteScene3D {
       const ln = createKiteLine(i === 0 ? '#f6f2e8' : '#e9f2f2');
       this.lines.push(ln);
       this.scene.add(ln.root);
+      const lo = createKiteLine(i === 0 ? '#f6f2e8' : '#e9f2f2', 10);
+      lo.root.visible = false;
+      this.loose.push(lo);
+      this.scene.add(lo.root);
     });
     if (looks.length > 1) {
       // Nando na laje vizinha, braços para cima
@@ -191,6 +203,27 @@ export class KiteScene3D {
     g.fillStyle = grd;
     g.fillRect(0, 0, 64, 64);
     this.burstTex = new THREE.CanvasTexture(c);
+
+    // marca do cruzamento das linhas (anel amarelo que pulsa)
+    const rc = document.createElement('canvas');
+    rc.width = rc.height = 64;
+    const rg = rc.getContext('2d')!;
+    rg.strokeStyle = 'rgba(255,225,77,1)';
+    rg.lineWidth = 7;
+    rg.beginPath();
+    rg.arc(32, 32, 24, 0, Math.PI * 2);
+    rg.stroke();
+    rg.fillStyle = 'rgba(255,240,170,0.9)';
+    rg.beginPath();
+    rg.arc(32, 32, 6, 0, Math.PI * 2);
+    rg.fill();
+    const ringTex = new THREE.CanvasTexture(rc);
+    const ringMat = new THREE.SpriteMaterial({ map: ringTex, transparent: true, depthTest: false, depthWrite: false });
+    this.crossMark = new THREE.Sprite(ringMat);
+    this.crossMark.visible = false;
+    this.crossMark.renderOrder = 5;
+    this.scene.add(this.crossMark);
+    this.disposables.push(ringTex, ringMat);
 
     this.resizeObs = new ResizeObserver(() => this.resize());
     this.resizeObs.observe(host);
@@ -251,7 +284,8 @@ export class KiteScene3D {
     // câmera segue a própria pipa (com folga); efeitos reduzidos = mais suave, sem tremor
     const me = f.flyers[0];
     const target = this.tmpB.set(me.pos.x * 0.85, Math.max(EYE + 4, me.pos.y * 0.9), me.pos.z);
-    if (f.flyers[1]?.visible) target.lerp(this.tmpA.set(f.flyers[1].pos.x, f.flyers[1].pos.y, f.flyers[1].pos.z), 0.18);
+    // pipa do Nando cortada: a câmera acompanha a queda para dar para ver
+    if (f.flyers[1]?.visible) target.lerp(this.tmpA.set(f.flyers[1].pos.x, f.flyers[1].pos.y, f.flyers[1].pos.z), f.flyers[1].cut ? 0.6 : 0.18);
     // inclinação limitada: mantém telhados/horizonte na parte de baixo sempre que a pipa cabe na tela
     {
       const dx = target.x, dy = target.y - EYE, dz = target.z - 0.35;
@@ -281,14 +315,42 @@ export class KiteScene3D {
       k.root.visible = vis;
       k.extras.forEach((o) => (o.visible = vis));
       this.lines[i].root.visible = vis;
+      this.loose[i].root.visible = vis && !!fl.cut;
       if (!vis) return;
       const p = new THREE.Vector3(fl.pos.x, fl.pos.y, fl.pos.z);
       const anchor = i === 0 ? handWorld : new THREE.Vector3(fl.anchor.x, fl.anchor.y, fl.anchor.z);
-      k.setShaken(fl.shaken > 0 ? 1 : 0);
-      k.place(p, anchor, fl.heading, fl.wobble);
-      k.updateTail(dt, f.windX, this.camera);
-      this.lines[i].update(anchor, k.bridle, fl.tension);
+      k.setShaken(fl.shaken > 0 || fl.cut ? 1 : 0);
+      if (fl.cut) {
+        // pipa solta: tomba e gira; o resto da linha cai frouxo da mão até onde arrebentou
+        const sp = fl.cut.spin;
+        const toward = this.tmpB.set(p.x + Math.sin(sp) * 3, p.y - 2.5, p.z + Math.cos(sp) * 3);
+        k.place(p, toward.clone(), fl.heading, 1);
+        k.updateTail(dt, f.windX, this.camera);
+        const brk = new THREE.Vector3(fl.cut.breakAt.x, fl.cut.breakAt.y, fl.cut.breakAt.z);
+        const slack = Math.min(1, 0.35 + fl.cut.t * 0.5);
+        this.lines[i].update(anchor, brk, 0, this.camera, slack);
+        // pedacinho de linha pendurado na pipa, balançando
+        const end = new THREE.Vector3(p.x - Math.sin(sp) * 1.2, p.y - 5, p.z + 2.2);
+        this.loose[i].update(k.bridle, end, 0, this.camera, 0.4);
+      } else {
+        k.place(p, anchor, fl.heading, fl.wobble);
+        k.updateTail(dt, f.windX, this.camera);
+        this.lines[i].update(anchor, k.bridle, fl.tension, this.camera);
+      }
     });
+
+    // cruzamento: anel no ponto onde as linhas passam mais perto, as duas linhas acendem
+    const cr = f.cross;
+    const close = cr ? cr.closeness : 0;
+    this.lines.forEach((l) => l.setHighlight(close));
+    if (cr && close > 0.05) {
+      this.crossPulse += dt * (4 + 8 * close);
+      const d = this.camera.position.distanceTo(this.tmpA.set(cr.at.x, cr.at.y, cr.at.z));
+      this.crossMark.position.set(cr.at.x, cr.at.y, cr.at.z);
+      this.crossMark.scale.setScalar(d * (0.05 + 0.03 * close) * (1 + 0.15 * Math.sin(this.crossPulse)));
+      (this.crossMark.material as THREE.SpriteMaterial).opacity = Math.min(1, 0.25 + close);
+      this.crossMark.visible = true;
+    } else this.crossMark.visible = false;
 
     // mãos: puxar = a mão da linha desce e a lata gira; soltar = lata gira ao contrário
     this.lineAnim.hold(lerpPose(POSES.rest, POSES.cocked, f.pulling ? 1 : 0.2));
@@ -323,6 +385,7 @@ export class KiteScene3D {
     this.resizeObs.disconnect();
     this.kites.forEach((k) => k.dispose());
     this.lines.forEach((l) => l.dispose());
+    this.loose.forEach((l) => l.dispose());
     this.hand.dispose();
     this.lineHand.dispose();
     this.sky.dispose();

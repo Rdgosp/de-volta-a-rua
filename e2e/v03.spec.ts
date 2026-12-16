@@ -30,7 +30,7 @@ test('modos: Pipa e Pula-mula disponíveis; Pião continua "em breve"', async ({
 });
 
 test('pula-mula: desafio com dicas termina com resultado e paga uma vez só', async ({ page }, info) => {
-  test.skip(info.project.name !== 'medio-375x812', 'roda em um tamanho só (é longo)');
+  test.skip(info.project.name !== 'medio-812x375', 'roda em um tamanho só (é longo)');
   await page.goto('./#/modes');
   const before = await coins(page);
   await page.getByTestId('mode-play-leapfrog').click();
@@ -42,7 +42,7 @@ test('pula-mula: desafio com dicas termina com resultado e paga uma vez só', as
     await go.click();
     // espera o aviso "PULE!" e toca
     await page.waitForFunction(() => document.querySelector('[data-testid=leapfrog-meter].now') !== null, null, { timeout: 15_000 });
-    await page.mouse.click(180, 400);
+    { const vp = page.viewportSize()!; await page.mouse.click(vp.width / 2, vp.height * 0.45); }
     if (await page.getByTestId('result').isVisible().catch(() => false)) break;
   }
   await expect(page.getByTestId('result')).toBeVisible({ timeout: 30_000 });
@@ -53,7 +53,7 @@ test('pula-mula: desafio com dicas termina com resultado e paga uma vez só', as
 });
 
 test('20 entradas e saídas alternando as três brincadeiras: sem erro e sem 3D sobrando', async ({ page }, info) => {
-  test.skip(info.project.name !== 'medio-375x812', 'roda em um tamanho só (é longo)');
+  test.skip(info.project.name !== 'medio-812x375', 'roda em um tamanho só (é longo)');
   test.setTimeout(240_000);
   await page.goto('./');
   const start = await coins(page);

@@ -9,9 +9,11 @@ PREPARAÇÃO → CORRIDA → IMPULSÃO → SALTO → CONTROLE AÉREO → POUSO �
 (`physics/jump.ts`, passo fixo de 1/120 s, determinístico por seed).
 
 ## Controles
-- **Corrida automática**: tocar em "Toque para correr" (ou Espaço/Enter).
-- **Toque na marca**: tocar quando o medidor mostra **PULE!**. Quanto mais perto da marca de giz, mais forte e mais reto o pulo.
-- **Arrastar para os lados** no ar corrige a direção (setas ou A/D no teclado).
+- v0.4: celular deitado, mesmo padrão das outras brincadeiras.
+- **Joystick direito (FORÇA)**: empurrar para cima corre. A faixa boa fica perto de ¾ (`IDEAL_THROTTLE`); mais forte vai mais longe e é mais difícil de acertar.
+- **Soltar a FORÇA na marca de giz** pula (o medidor mostra **SOLTE!**). Quanto mais perto da marca, mais forte e mais reto o pulo.
+- **Joystick esquerdo (DIREÇÃO)**: no ar, leva para os lados (setas ou A/D no teclado).
+- "Correr no automático" (ou Espaço/Enter) mantém o ritmo automático da v0.3; aí basta tocar na tela para pular.
 - Pausa no canto. Esc também pausa.
 
 ## Nota do pouso (0–100) e estrelas
@@ -64,6 +66,7 @@ As diferenças são pequenas de propósito: o toque certo vale mais que o tênis
 
 ## Câmera
 - Vez do jogador: primeira pessoa com leve balanço de corrida.
+- No pulo (v0.4) a câmera gira cerca de 90° para a **visão de lado**, na beira da rua, e mostra o corpo passando por cima da mula. A mesma visão vai servir para ver se o corpo passa por placas em alturas diferentes.
 - Com "Movimento da câmera: Reduzido/Parado" o balanço some ou fica mínimo.
 - Vez do Perninha: câmera por cima do ombro, seguindo atrás dele.
 

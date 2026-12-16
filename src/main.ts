@@ -36,3 +36,11 @@ try {
   root.innerHTML = '<div class="fatal"><h1>Ops!</h1><p>O jogo não conseguiu abrir. Tente recarregar a página.</p><button onclick="location.reload()">Recarregar</button></div>';
 }
 document.getElementById('boot')?.remove();
+
+// v0.4: o jogo é deitado. No app instalado (tela cheia) o navegador deixa travar a rotação;
+// no navegador comum isso falha em silêncio e o aviso "Gire o celular" cuida do resto.
+const lockLandscape = () => {
+  const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+  o?.lock?.('landscape').catch(() => undefined);
+};
+document.addEventListener('pointerdown', lockLandscape, { once: true });

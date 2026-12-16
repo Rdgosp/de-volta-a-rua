@@ -36,6 +36,13 @@
 - O teste de interface "primeira vez: 1 toque em JOGAR…" em 320×568 falhou 1 vez com a máquina sob carga total e passou ao repetir.
 - Economia das brincadeiras novas é provisória; o desafio 11 (20 pessoas) exige melhorias altas.
 
+## v0.4 (experimental, ainda não publicada)
+- Testado só em navegador de computador emulando celular deitado (568×320, 812×375 e 932×430). **Nenhum aparelho físico foi testado** nesta versão.
+- O travamento da orientação (`screen.orientation.lock`) só funciona em alguns navegadores Android, e em geral só com tela cheia ou com o app instalado. No iPhone vale só o aviso "Gire o celular".
+- O pedido falava em "9:16". Foi feito em 16:9 deitado; se a intenção era outra, é preciso rever a disposição da tela.
+- A visão de lado da pula-mula fica do lado direito da rua. Árvores e postes da calçada podem passar na frente em alguns trechos.
+- Ainda não existem placas/obstáculos em alturas diferentes. Só a câmera foi preparada para eles.
+
 ## Publicação (v0.1)
 - URL pública verificada em 2026-12-15: https://rdgosp.github.io/de-volta-a-rua/ — home, service worker,
   recarga offline e partida guiada passaram (`npm run test:live`, Chromium com perfil Pixel 7 emulado).

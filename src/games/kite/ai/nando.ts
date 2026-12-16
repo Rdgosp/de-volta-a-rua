@@ -87,7 +87,7 @@ export class NandoBrain {
     }
 
     if (me.phase === 'hand' || me.phase === 'launch') return { x: 0, y: 1, pull: true };
-    if (me.phase === 'down') return { x: 0, y: 0, pull: false };
+    if (me.phase === 'down' || me.phase === 'cut') return { x: 0, y: 0, pull: false };
     if (me.phase === 'spin') return { x: 0, y: 1, pull: false }; // solta linha para sair do giro
 
     // Perto do telhado ou muito baixo: sobe primeiro.

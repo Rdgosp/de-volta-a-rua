@@ -4,9 +4,12 @@
 Você está numa laje com a linha na mão e solta pipa no céu do bairro. É em primeira pessoa e se joga com uma mão só.
 A física é arcade (hipóteses de design, ajustáveis em `games/kite/rules/rulesets.ts`), não aerodinâmica real.
 
-## Controles (uma mão, sem joystick)
-- **Arrastar** para os lados ou para cima: muda a direção da pipa.
-- **Segurar o botão "Puxar"**: recolhe a linha. Soltar dá linha.
+## Controles (v0.4: celular deitado, dois joysticks)
+- **Joystick esquerdo (DIREÇÃO)**: vira, sobe e mergulha a pipa.
+- **Joystick direito (LINHA)**: para baixo puxa a linha; no centro segura; para cima solta (dá linha). A quantidade é proporcional ao quanto o polegar vai.
+- Teclado: setas/WASD dirigem, Espaço puxa e E dá linha.
+- **Linhas cruzando**: as linhas ficam amarelas e um anel marca o ponto do cruzamento. Quem puxar na hora certa vence o encontro.
+- **Linha arrebentada**: com a firmeza em zero, a pipa cai rodando e a linha fica frouxa. O resultado aparece cerca de 4 s depois. É tudo ficcional, só uma barra de firmeza.
 - **Puxada certeira**: puxar dentro da janela curta antes de um encontro.
 - Pausa no canto superior esquerdo. Esc também pausa.
 

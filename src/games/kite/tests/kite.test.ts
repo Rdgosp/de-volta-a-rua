@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { NANDO, NandoBrain } from '../ai/nando';
 import { getKite, KITE_CATALOG } from '../equipment/catalog';
-import { KiteMatch, skySnapshot } from '../gameplay/KiteMatch';
-import { createKiteState, DT, stepKite, type KiteTraits } from '../physics/kitePhysics';
+import { CUT_FALL_SECONDS, KiteMatch, lineGap, skySnapshot } from '../gameplay/KiteMatch';
+import { createKiteState, DT, lineAmounts, stepKite, type KiteTraits } from '../physics/kitePhysics';
 import { KITE_RULESETS } from '../rules/rulesets';
 import type { Difficulty } from '../../../core/contracts';
 
@@ -121,5 +121,62 @@ describe('pipa — duelo', () => {
     const copy = JSON.stringify(m.flyers);
     new NandoBrain(NANDO.hard, 1).decide(snap, DT);
     expect(JSON.stringify(m.flyers)).toBe(copy);
+  });
+});
+
+describe('pipa v0.4 — linhas, joystick e linha arrebentada', () => {
+  it('lineGap: linhas que se cruzam no ar têm distância ~0; paralelas ficam longe', () => {
+    const a = lineGap({ x: 0, y: 3, z: 0 }, { x: 10, y: 20, z: -30 }, { x: 9, y: 3, z: 0 }, { x: -1, y: 20, z: -30 });
+    expect(a.dist).toBeLessThan(0.01);
+    expect(a.at.x).toBeCloseTo(4.5, 3);
+    const b = lineGap({ x: 0, y: 3, z: 0 }, { x: 0, y: 20, z: -30 }, { x: 9, y: 3, z: 0 }, { x: 9, y: 20, z: -30 });
+    expect(b.dist).toBeCloseTo(9, 3);
+  });
+
+  it('joystick da LINHA é proporcional: centro segura, baixo puxa, cima solta', () => {
+    expect(lineAmounts({ x: 0, y: 0, pull: false, line: 0 })).toEqual({ pull: 0, give: 0 });
+    expect(lineAmounts({ x: 0, y: 0, pull: true, line: -0.5 }).pull).toBeCloseTo(0.5);
+    expect(lineAmounts({ x: 0, y: 0, pull: false, line: 1 }).give).toBe(1);
+    // modo antigo (botão) continua igual
+    expect(lineAmounts({ x: 0, y: 0, pull: true })).toEqual({ pull: 1, give: 0 });
+    const run = (line: number) => {
+      const s = createKiteState(20);
+      s.phase = 'flying';
+      s.el = 0.8;
+      for (let i = 0; i < 240; i++) stepKite(s, { x: 0, y: 0, pull: line < -0.15, line }, { p: rules.physics, traits: traits('kite-traditional'), pilot: pilot('kite-traditional'), wind: rules.physics.wind, gust: 0, assist: 0 }, DT);
+      return s.line;
+    };
+    expect(run(1)).toBeGreaterThan(run(0));
+    expect(run(0)).toBeGreaterThan(run(-1));
+  });
+
+  it('sem firmeza a linha arrebenta: a pipa cai por alguns segundos antes do fim', () => {
+    const m = new KiteMatch({
+      rules,
+      seed: 9,
+      training: false,
+      player: { name: 'Você', traits: traits('kite-traditional'), pilot: pilot('kite-traditional'), assist: 0.5 },
+      opponent: { name: 'Nando', traits: traits('kite-traditional'), pilot: pilot('kite-traditional') },
+    });
+    for (let i = 0; i < 120 * 8; i++) {
+      for (const f of m.flyers) f.input = { x: 0, y: 1, pull: f.kite.el < 0.9 };
+      m.step();
+    }
+    const h0 = m.height(m.opponent!);
+    m.opponent!.firmness = 0;
+    m.step();
+    expect(m.opponent!.kite.phase).toBe('cut');
+    expect(m.drainEvents().some((e) => e.type === 'cut' && e.who === 'p2')).toBe(true);
+    expect(m.ended).toBeNull();
+    let t = 0;
+    while (!m.ended && t < 10) {
+      m.step();
+      t += DT;
+    }
+    expect(t).toBeGreaterThanOrEqual(CUT_FALL_SECONDS - 0.05);
+    expect(m.ended).toBe('firmness');
+    expect(m.position(m.opponent!).y).toBeLessThan(h0 + m.opponent!.anchor.y);
+    expect(m.opponent!.cut!.breakAt.y).toBeLessThan(12);
+    expect(m.outcome().winner).toBe('p1');
   });
 });

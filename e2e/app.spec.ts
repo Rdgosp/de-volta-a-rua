@@ -40,6 +40,17 @@ const shooterOnScreen = (page: Page) =>
 /** Encosta na bolinha e puxa para baixo (força), sem sair da tela. */
 const pullAndRelease = async (page: Page) => {
   const pos = await shooterOnScreen(page);
+  if (pos.kind === '3d') {
+    // v0.4: na 3D o tiro é no joystick da FORÇA (direita): puxa para baixo e solta
+    const vp = page.viewportSize()!;
+    const sx = vp.width * 0.86;
+    const sy = vp.height * 0.5;
+    await page.mouse.move(sx, sy);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) await page.mouse.move(sx, sy + (vp.height * 0.3 * i) / 8);
+    await page.mouse.up();
+    return pos;
+  }
   const vh = page.viewportSize()!.height;
   const room = Math.max(40, Math.min(140, vh - 6 - pos.y));
   await page.mouse.move(pos.x, pos.y);
@@ -98,9 +109,10 @@ test('3D: deslizar fora da bolinha muda de lugar na linha sem lançar', async ({
   const before = await page.evaluate(() => (window as any).__dvr.session.match.shooter.x);
   const vp = page.viewportSize()!;
   const y = Math.round(vp.height * 0.35);
-  await page.mouse.move(vp.width * 0.3, y);
+  // v0.4: a faixa do meio (entre os dois joysticks) continua deslizando a bolinha na linha
+  await page.mouse.move(vp.width * 0.44, y);
   await page.mouse.down();
-  for (let i = 1; i <= 6; i++) await page.mouse.move(vp.width * 0.3 + i * 20, y);
+  for (let i = 1; i <= 6; i++) await page.mouse.move(vp.width * 0.44 + i * vp.width * 0.02, y);
   await page.mouse.up();
   const after = await page.evaluate(() => ({ x: (window as any).__dvr.session.match.shooter.x, phase: (window as any).__dvr.session.match.phase }));
   expect(after.phase).toBe('aiming');

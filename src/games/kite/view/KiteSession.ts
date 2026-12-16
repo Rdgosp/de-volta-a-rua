@@ -6,15 +6,15 @@ import { KiteMatch, skySnapshot, type Flyer, type KiteMatchEvent } from '../game
 import { DT, type KitePilot, type KiteTraits } from '../physics/kitePhysics';
 import type { KiteRuleParams } from '../rules/rulesets';
 import { KiteScene3D } from '../scene/KiteScene3D';
+import { DualSticks } from '../../../core/input/DualSticks';
 
 /**
- * Sessão jogável da Pipa: cena 3D em primeira pessoa + HUD em DOM + controles de uma mão.
- *
- * Controles (uma mão só):
- *  - arrastar em qualquer lugar = direção (lados vira, cima sobe, baixo mergulha);
- *  - segurar PUXAR = recolhe linha; soltar = dá linha. Dá para apertar PUXAR e arrastar a partir
- *    dele com o mesmo dedo (puxa e dirige ao mesmo tempo);
- *  - teclado: setas/WASD + Espaço.
+ * Sessão jogável da Pipa: cena 3D em primeira pessoa + HUD em DOM. Celular deitado, dois joysticks
+ * (mesmo padrão das outras brincadeiras: ESQUERDO = direção, DIREITO = força/linha):
+ *  - esquerdo (DIREÇÃO): lados vira, cima sobe, baixo mergulha;
+ *  - direito (LINHA): para baixo PUXA (recolhe), para cima SOLTA (dá linha); no meio, segura.
+ *    Quanto mais longe do centro, mais forte.
+ *  - teclado: setas/WASD = direção · Espaço = puxar · E = soltar.
  */
 
 const el = (tag: string, cls: string, html = ''): HTMLElement => {
@@ -33,12 +33,16 @@ interface TutorialStep {
 }
 
 const TUTORIAL: TutorialStep[] = [
-  { title: 'Subir a pipa', text: 'Segure <b>PUXAR</b> para a pipa subir. Se demorar, a gente ajuda.', done: (s) => s.mine.kite.phase === 'flying' },
-  { title: 'Virar', text: 'Arraste o dedo para os <b>lados</b> para virar a pipa.', done: (s) => s.tutorialHold.x > 0.6 },
-  { title: 'Subir e mergulhar', text: 'Arraste para <b>cima</b> para subir e para <b>baixo</b> para mergulhar.', done: (s) => s.tutorialHold.y > 0.6 },
+  {
+    title: 'Subir a pipa',
+    text: 'Deite o celular. Puxe o joystick da <b>LINHA</b> (direita) para <b>baixo</b> para a pipa subir. Se demorar, a gente ajuda.',
+    done: (s) => s.mine.kite.phase === 'flying',
+  },
+  { title: 'Virar', text: 'Joystick da <b>DIREÇÃO</b> (esquerda) para os <b>lados</b> vira a pipa.', done: (s) => s.tutorialHold.x > 0.6 },
+  { title: 'Subir e mergulhar', text: 'DIREÇÃO para <b>cima</b> sobe, para <b>baixo</b> mergulha.', done: (s) => s.tutorialHold.y > 0.6 },
   {
     title: 'Dar e recolher linha',
-    text: 'Solte <b>PUXAR</b> para dar linha e segure para recolher. Linha <b>vermelha</b> = esticada demais: solte um pouco!',
+    text: 'LINHA para <b>cima</b> solta linha, para <b>baixo</b> recolhe. Linha <b>vermelha</b> = esticada demais: solte um pouco!',
     done: (s) => s.tutorialHold.line > 6,
   },
 ];
@@ -64,10 +68,10 @@ export class KiteSession implements GameSession {
   private rules: KiteRuleParams;
   private hud: Record<string, HTMLElement> = {};
   private bannerTimer = 0;
-  private steer = { x: 0, y: 0 };
   private keys = new Set<string>();
-  private pointers = new Map<number, { kind: 'steer' | 'pull'; ox: number; oy: number }>();
+  private sticks!: DualSticks;
   private pullKey = false;
+  private giveKey = false;
   private windTimer = 0;
   private reelTimer = 0;
   private lastLine = 0;
@@ -103,7 +107,13 @@ export class KiteSession implements GameSession {
       this.debugHandle = {
         restart: () => this.restart(),
         info: () => ({ game: 'kite', variant: this.config.variant, time: Math.round(this.match?.time ?? 0), fps: this.fps.v }),
-        finishNow: () => this.finish(),
+        // no duelo, "Vencer/Perder agora" arrebenta a linha de um dos dois (dá para ver a queda)
+        finishNow: (how?: 'win' | 'loss' | 'draw') => {
+          const m = this.match;
+          const target = how === 'loss' ? m.player : m.opponent;
+          if (how !== 'draw' && how && target && !target.cut && target.kite.phase === 'flying') target.firmness = 0;
+          else this.finish();
+        },
       };
       debugState.session = this.debugHandle;
     }
@@ -167,6 +177,7 @@ export class KiteSession implements GameSession {
   pause(auto = false): void {
     if (this.paused || this.finishing || this.destroyed) return;
     this.paused = true;
+    this.sticks?.reset();
     this.hud.pause.classList.remove('hidden');
     this.hud.pauseTitle.textContent = auto ? 'Jogo pausado' : 'Pausa';
     this.ctx.audio.stopWind();
@@ -192,6 +203,7 @@ export class KiteSession implements GameSession {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
     this.ctx.audio.stopWind();
+    this.sticks?.destroy();
     this.scene3d?.dispose();
     this.scene3d = null;
     this.root.remove();
@@ -203,46 +215,12 @@ export class KiteSession implements GameSession {
   // ---------------- entrada ----------------
 
   private bindInput(): void {
-    const R = () => Math.max(60, Math.min(window.innerWidth, window.innerHeight) * 0.16);
-    const area = this.root;
-    const down = (kind: 'steer' | 'pull') => (e: PointerEvent) => {
-      if (this.paused || this.finishing) return;
-      if (kind === 'steer' && (e.target as HTMLElement).closest('button, .kite-coach-card, .pause-overlay')) return;
-      this.ctx.audio.unlock();
-      try {
-        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-      } catch {
-        /* ponteiro sintético/já solto: segue sem captura */
-      }
-      this.pointers.set(e.pointerId, { kind, ox: e.clientX, oy: e.clientY });
-      if (kind === 'pull') this.hud.pull.classList.add('active');
-      e.preventDefault();
-    };
-    const move = (e: PointerEvent) => {
-      const p = this.pointers.get(e.pointerId);
-      if (!p) return;
-      const r = R();
-      this.steer.x = clamp((e.clientX - p.ox) / r, -1, 1);
-      this.steer.y = clamp(-(e.clientY - p.oy) / r, -1, 1);
-      this.hud.stick.style.transform = `translate(${this.steer.x * 26}px, ${-this.steer.y * 26}px)`;
-    };
-    const up = (e: PointerEvent) => {
-      if (!this.pointers.delete(e.pointerId)) return;
-      if (![...this.pointers.values()].some((p) => p.kind === 'pull')) this.hud.pull.classList.remove('active');
-      if (this.pointers.size === 0) {
-        this.steer.x = 0;
-        this.steer.y = 0;
-        this.hud.stick.style.transform = '';
-      }
-    };
-    area.addEventListener('pointerdown', down('steer'));
-    this.hud.pull.addEventListener('pointerdown', down('pull'));
-    for (const t of [area, this.hud.pull]) {
-      t.addEventListener('pointermove', move);
-      t.addEventListener('pointerup', up);
-      t.addEventListener('pointercancel', up);
-    }
-    this.hud.pull.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.sticks = new DualSticks(this.root, {
+      left: { label: 'DIREÇÃO', axis: 'xy', hint: 'vira · sobe · mergulha' },
+      right: { label: 'LINHA', axis: 'y', hint: 'baixo puxa · cima solta' },
+      ignore: 'button, .kite-coach-card, .pause-overlay, .hud-top',
+      onPress: () => this.ctx.audio.unlock(),
+    });
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
@@ -251,35 +229,38 @@ export class KiteSession implements GameSession {
     if (e.key === 'Escape') return this.paused ? this.resume() : this.pause();
     if (e.code === 'Space') {
       this.pullKey = true;
-      this.hud.pull.classList.add('active');
       e.preventDefault();
     }
+    if (e.key.toLowerCase() === 'e') this.giveKey = true;
     this.keys.add(e.key.toLowerCase());
   };
   private onKeyUp = (e: KeyboardEvent) => {
-    if (e.code === 'Space') {
-      this.pullKey = false;
-      this.hud.pull.classList.remove('active');
-    }
+    if (e.code === 'Space') this.pullKey = false;
+    if (e.key.toLowerCase() === 'e') this.giveKey = false;
     this.keys.delete(e.key.toLowerCase());
   };
   private onBlur = () => {
     this.keys.clear();
     this.pullKey = false;
-    this.pointers.clear();
-    this.steer = { x: 0, y: 0 };
+    this.giveKey = false;
+    this.sticks?.reset();
   };
 
   private currentInput() {
     const k = this.keys;
-    let x = this.steer.x;
-    let y = this.steer.y;
+    const L = this.sticks.left;
+    const R = this.sticks.right;
+    let x = L.active ? L.x : 0;
+    let y = L.active ? L.y : 0;
     if (k.has('arrowleft') || k.has('a')) x = -1;
     if (k.has('arrowright') || k.has('d')) x = 1;
     if (k.has('arrowup') || k.has('w')) y = 1;
     if (k.has('arrowdown') || k.has('s')) y = -1;
-    const pull = this.pullKey || [...this.pointers.values()].some((p) => p.kind === 'pull');
-    return { x, y, pull };
+    // LINHA: −1 puxa · 0 segura · +1 solta (analógico)
+    let line = R.active ? R.y : 0;
+    if (this.pullKey) line = -1;
+    else if (this.giveKey) line = 1;
+    return { x, y, line, pull: line < -0.15 };
   }
 
   // ---------------- laço ----------------
@@ -290,6 +271,7 @@ export class KiteSession implements GameSession {
     const dt = Math.min(0.25, (now - this.last) / 1000);
     this.last = now;
     const running = !this.paused && !this.finishing && !this.coachBlocking();
+    this.sticks.setEnabled(running && !this.match.player.cut);
     if (running) {
       this.acc += dt;
       const inp = this.currentInput();
@@ -329,7 +311,9 @@ export class KiteSession implements GameSession {
         tension: f.kite.tension,
         shaken: f.shaken,
         visible: true,
+        cut: f.cut ? { breakAt: f.cut.breakAt, spin: f.cut.spin, t: f.cut.t } : null,
       })),
+      cross: m.gap ? { at: m.gap.at, closeness: this.closeness() } : null,
       pulling: m.player.kite.pulling,
       reel: this.paused ? 0 : reel,
       cameraEffects: this.ctx.settings.reducedEffects ? 'off' : this.ctx.settings.cameraEffects,
@@ -351,6 +335,13 @@ export class KiteSession implements GameSession {
         this.hud.arrow.style.top = `${clamp(y, 0.16, 0.86) * 100}%`;
       }
     }
+  }
+
+  /** 0 = linhas longe · 1 = cruzando agora (mesma distância que a regra usa). */
+  private closeness(): number {
+    const g = this.match.gap;
+    if (!g) return 0;
+    return clamp(1 - (g.dist - this.rules.duel.crossRadius) / 6, 0, 1);
   }
 
   private audioFrame(dt: number, pulling: boolean): void {
@@ -396,8 +387,17 @@ export class KiteSession implements GameSession {
         break;
       }
       case 'spin':
-        if (ev.who === 'p1') this.showBanner('Pipa rodando! Solte PUXAR para ela se acalmar', 'bad', 1.6);
+        if (ev.who === 'p1') this.showBanner('Pipa rodando! Solte um pouco de linha (LINHA para cima)', 'bad', 1.6);
         break;
+      case 'cut': {
+        const mine = ev.who === 'p2';
+        this.ctx.audio.play('clash', 1);
+        const f = this.match.flyers.find((x) => x.id === ev.who)!;
+        this.scene3d?.burst(f.cut!.breakAt, true);
+        if (s.vibration) this.ctx.vibrate(mine ? [20, 30, 60] : [60, 40, 60]);
+        this.showBanner(mine ? `A linha do ${f.name} arrebentou! Olha a pipa dele indo embora` : 'Sua linha arrebentou! A pipa foi embora…', mine ? 'gold' : 'bad', 1.4);
+        break;
+      }
       case 'down':
         if (ev.who === 'p1') {
           this.ctx.audio.play('paper', 0.3);
@@ -446,7 +446,7 @@ export class KiteSession implements GameSession {
       const duel = !this.training;
       c.innerHTML = `<div class="kite-coach-card paper" data-testid="kite-coach"><span class="kite-coach-step">${n + 1}/${n + 1}</span><h3>${duel ? 'Agora é o duelo' : 'Pronto!'}</h3><p>${
         duel
-          ? 'Quando as pipas se encontram, ganha quem estiver <b>por cima</b>, chegar <b>de frente</b> e <b>puxar na hora</b>. Quem perde o encontro perde firmeza. É tudo de brincadeira: ninguém corta nada.'
+          ? 'Quando as <b>linhas se cruzam</b> (aparece um <b>anel amarelo</b> e as linhas acendem), ganha quem estiver <b>por cima</b>, chegar <b>de frente</b> e <b>puxar na hora</b>. Quem perde o encontro perde firmeza. Sem firmeza, a linha arrebenta e a pipa vai embora. É só jogo: a firmeza é uma barra, não tem nada de verdade cortando.'
           : 'Treine à vontade. Quando quiser parar, use o botão de pausa.'
       }</p><button class="btn btn-primary" data-act="go" data-testid="kite-coach-go">${duel ? 'Começar o duelo' : 'Entendi'}</button></div>`;
     }
@@ -490,12 +490,6 @@ export class KiteSession implements GameSession {
     banner.setAttribute('aria-live', 'polite');
     const stats = el('div', 'kite-stats', '<span data-k="alt">0 m</span><span data-k="line">0 m de linha</span><span class="kite-tension"><i></i></span>');
     stats.dataset.testid = 'kite-stats';
-    const pull = el('button', 'kite-pull', '<span>PUXAR</span><small>segure</small>');
-    pull.dataset.testid = 'kite-pull';
-    pull.setAttribute('aria-label', 'Puxar (segure para recolher a linha)');
-    pull.classList.toggle('left', this.ctx.settings.handedness === 'left');
-    const stickWrap = el('div', 'kite-stick', '<i></i>');
-    stickWrap.setAttribute('aria-hidden', 'true');
     const arrow = el('div', 'kite-arrow hidden', '🪁');
     arrow.setAttribute('aria-hidden', 'true');
     const fps = el('div', 'kite-fps hidden');
@@ -535,19 +529,17 @@ export class KiteSession implements GameSession {
         this.endIntro();
       }
     });
-    this.root.append(top, adv, banner, stats, stickWrap, pull, arrow, fps, coach, pause);
+    this.root.append(top, adv, banner, stats, arrow, fps, coach, pause);
     this.hud = {
       top,
       banner,
       pause,
       coach,
-      pull,
       arrow,
       fps,
       adv,
       advFill: adv.querySelector('.kite-adv-track i')!,
       advLabel: adv.querySelector('.kite-adv-label')!,
-      stick: stickWrap.querySelector('i')!,
       pauseTitle: pause.querySelector('.pause-title')!,
       clock: board.querySelector('.kb-clock')!,
       sub: board.querySelector('.kb-sub')!,
@@ -587,14 +579,17 @@ export class KiteSession implements GameSession {
         h.advFill.style.transformOrigin = d >= 0 ? 'left center' : 'right center';
         h.adv.classList.toggle('mine', d > 0.05);
         h.adv.classList.toggle('theirs', d < -0.05);
-        const pa = m.position(me);
-        const pb = m.position(opp);
-        const dist = Math.hypot(pa.x - pb.x, pa.y - pb.y, pa.z - pb.z);
         let label = d > 0.05 ? 'Vantagem sua' : d < -0.05 ? `Vantagem do ${opp.name}` : 'Equilibrado';
         if (a.height > 0.2) label += ' · por cima';
-        if (dist < this.rules.duel.engageRadius * 2.2 && !me.kite.pulling) label = 'Chegando! PUXE agora';
+        const near = this.closeness();
+        if (near > 0.55) label = me.kite.pulling ? 'Linhas cruzando!' : 'Linhas cruzando! PUXE agora';
+        else if (near > 0.2) label += ` · linhas a ${Math.max(0, Math.round(m.gap!.dist))} m`;
         h.advLabel.textContent = label;
-      } else h.advLabel.textContent = '';
+        h.adv.classList.toggle('crossing', near > 0.55);
+      } else {
+        h.advLabel.textContent = me.cut || opp.cut ? 'Linha arrebentada!' : '';
+        h.adv.classList.remove('crossing');
+      }
     }
     const alt = Math.round(m.height(me));
     h.alt.textContent = `${alt} m`;
@@ -602,7 +597,7 @@ export class KiteSession implements GameSession {
     h.tension.style.width = `${Math.round(clamp(me.kite.tension, 0, 1) * 100)}%`;
     h.tension.parentElement!.classList.toggle('hot', me.kite.tension > 0.85);
     const hand = me.kite.phase === 'hand' || me.kite.phase === 'launch';
-    h.pull.classList.toggle('pulse', hand);
+    this.sticks?.highlight(hand ? 'right' : null);
   }
 
   private showBanner(text: string, tone: 'good' | 'bad' | 'gold', sec: number): void {
@@ -678,8 +673,8 @@ export class KiteSession implements GameSession {
       const title = outcome === 'win' ? 'Você dominou o céu!' : outcome === 'loss' ? `${opp.name} levou essa` : 'Empate no céu';
       const subtitle = byFirm
         ? outcome === 'win'
-          ? `A pipa do ${opp.name} perdeu toda a firmeza.`
-          : 'Sua pipa perdeu toda a firmeza.'
+          ? `A linha do ${opp.name} arrebentou e a pipa dele foi embora.`
+          : 'Sua linha arrebentou e a pipa foi embora.'
         : o.tiebreak && o.tiebreak !== 'empate'
           ? `Pontos iguais: desempate por ${o.tiebreak}.`
           : 'Fim dos 90 segundos.';

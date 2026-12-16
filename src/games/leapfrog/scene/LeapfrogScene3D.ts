@@ -34,6 +34,9 @@ const SHIRTS = ['#d9534f', '#3e7cb1', '#e0c341', '#4f9d69', '#8e5ea2', '#e57f3b'
 const SKINS = ['#f1c7a1', '#d9a273', '#b07a4f', '#8a5a3a', '#5e3d27'];
 const HAIRS = ['#2a1d15', '#3b2a1a', '#121212', '#6b4a2b', '#a0743c'];
 
+/** Câmera de lado no pulo: na beira da rua (as casas começam em x = 5), para ver se passou por cima. */
+const SIDE_CAM_X = 2.9;
+
 export class LeapfrogScene3D {
   readonly renderer: THREE.WebGLRenderer;
   readonly camera: THREE.PerspectiveCamera;
@@ -59,6 +62,10 @@ export class LeapfrogScene3D {
   private lookCur = new THREE.Vector3();
   private lastWho: 'human' | 'bot' = 'human';
   private camPos = new THREE.Vector3();
+  /** 0 = primeira pessoa · 1 = câmera de lado (gira ~90° depois da decolagem). */
+  private side = 0;
+  private sidePos = new THREE.Vector3();
+  private sideLook = new THREE.Vector3();
   private seed: number;
 
   constructor(
@@ -216,6 +223,7 @@ export class LeapfrogScene3D {
     });
     this.lastPhase = 'ready';
     this.dip = 0;
+    this.side = 0;
   }
 
   frame(f: LeapfrogFrame): void {
@@ -226,7 +234,32 @@ export class LeapfrogScene3D {
     this.lastPhase = f.phase;
     this.dip = Math.max(0, this.dip - dt * 3.2);
 
-    if (f.who === 'human') {
+    // Depois da decolagem a câmera sai da primeira pessoa e gira ~90° para o lado: de lado dá para
+    // ver se o corpo passou POR CIMA da mula ou da placa (a altura fica clara) ou se bateu.
+    const showSide = f.phase === 'air' || f.phase === 'landed' || (f.phase === 'failed' && this.side > 0);
+    const swing = f.cameraEffects === 'off' ? 99 : 2.4;
+    this.side = showSide ? Math.min(1, this.side + dt * swing) : 0;
+    const k = this.side * this.side * (3 - 2 * this.side);
+
+    if (f.who === 'human' && k > 0) {
+      const zoneMid = c ? (c.drawnZone.from + c.drawnZone.to) / 2 : f.s + 2;
+      // acompanha o corpo, mas sem correr atrás dele o tempo todo (fica entre ele e o pouso)
+      const midS = f.s * 0.65 + Math.min(zoneMid, f.s + 3) * 0.35;
+      const povPos = this.camPos.clone();
+      const povLook = this.look.clone();
+      this.sidePos.set(SIDE_CAM_X + f.x * 0.3, 1.45 + f.y * 0.35, -midS + 0.4);
+      this.sideLook.set(f.x * 0.5, 0.65 + f.y * 0.5, -midS);
+      this.camera.position.copy(povPos.lerp(this.sidePos, k));
+      this.camera.lookAt(povLook.lerp(this.sideLook, k));
+      this.runner.setCount(0);
+      this.flyer.setCount(1);
+      this.flyer.set(0, { x: f.x, y: f.y, z: -f.s, ry: 0, shirt: '#3e7cb1', skin: '#d9a273', hair: '#2a1d15', scale: 0.92 });
+      if (f.phase === 'air' || f.phase === 'landed') {
+        // mantém a primeira pessoa atualizada como ponto de partida do giro
+        this.camPos.set(f.x, EYE + f.y, -f.s + 0.05);
+        this.look.set(f.x * 0.6, 0.1, -(c ? Math.max(f.s + 2, zoneMid) : f.s + 2));
+      }
+    } else if (f.who === 'human') {
       this.runner.setCount(0);
       this.flyer.setCount(0);
       // primeira pessoa: balanço da corrida só com efeitos completos
@@ -247,6 +280,10 @@ export class LeapfrogScene3D {
       const followS = Math.min(f.s, zoneMid - 1.5);
       this.camPos.set(1.1, 2.35 + f.y * 0.4, -followS + 3.6);
       this.look.set(0, 0.55, -Math.max(followS + 4, f.phase === 'run' ? 0 : zoneMid));
+      if (k > 0) {
+        this.camPos.lerp(new THREE.Vector3(SIDE_CAM_X + f.x * 0.3, 1.45 + f.y * 0.35, -Math.min(f.s + 1, zoneMid) + 0.4), k);
+        this.look.lerp(new THREE.Vector3(f.x * 0.5, 0.65 + f.y * 0.5, -Math.min(f.s + 1, zoneMid)), k);
+      }
       this.camera.position.lerp(this.camPos, f.phase === 'ready' || this.lastWho !== 'bot' ? 1 : Math.min(1, dt * 8));
       this.lookCur.lerp(this.look, f.phase === 'ready' || this.lastWho !== 'bot' ? 1 : Math.min(1, dt * 5));
       this.camera.lookAt(this.lookCur);

@@ -17,10 +17,12 @@ import {
 /**
  * Partida de pipa: Duelo Aéreo (contra o Nando) ou Treino Livre (sozinho, sem relógio).
  *
- * O "encontro" é inteiramente fictício e arcade: quando as pipas se aproximam, cada lado soma
- * vantagens visíveis (altura, ângulo de chegada, tensão, velocidade, tempo da puxada, equipamento).
- * Quem perde o encontro perde FIRMEZA (a pipa balança e se afasta). Sem firmeza, ela desce
- * girando devagar até o telhado — fim do duelo. Nada de cortar linha ou técnicas reais de disputa.
+ * O "encontro" é inteiramente fictício e arcade: acontece quando as LINHAS se cruzam (ou as pipas
+ * se encostam). Cada lado soma vantagens visíveis (altura, ângulo de chegada, tensão, velocidade,
+ * tempo da puxada, equipamento). Quem perde o encontro perde FIRMEZA (a pipa balança e se afasta).
+ * Sem firmeza, a linha dela arrebenta: a pipa vai embora caindo com o vento e a linha fica frouxa,
+ * pendurada — só depois disso o duelo termina. Não há material cortante nem técnica real de disputa:
+ * é só uma barra de firmeza de jogo.
  */
 
 export interface Flyer {
@@ -37,7 +39,30 @@ export interface Flyer {
   input: KiteInput;
   /** Tempo restante de "balanço" após perder um encontro (só visual + comando reduzido). */
   shaken: number;
+  /** Depois que a linha arrebentou: a pipa solta no ar e o pedaço de linha que ficou na mão. */
+  cut: CutState | null;
 }
+
+export interface CutState {
+  /** Segundos desde que arrebentou. */
+  t: number;
+  /** Pipa solta: posição, velocidade e giro (visual). */
+  pos: Vec3;
+  vel: Vec3;
+  spin: number;
+  /** Ponto onde a linha arrebentou (vai caindo devagar até o chão: linha frouxa). */
+  breakAt: Vec3;
+  breakVel: Vec3;
+}
+
+/** Distância mais curta entre as linhas (retas laje→pipa) e o ponto do cruzamento. */
+export interface LineGap {
+  dist: number;
+  at: Vec3;
+}
+
+/** Duração da queda da pipa cortada antes de mostrar o resultado. */
+export const CUT_FALL_SECONDS = 4.4;
 
 export interface ClashEvent {
   t: number;
@@ -48,7 +73,7 @@ export interface ClashEvent {
   at: Vec3;
 }
 
-export type KiteMatchEvent = { type: 'clash'; clash: ClashEvent } | { type: 'down'; who: 'p1' | 'p2' } | { type: 'spin'; who: 'p1' | 'p2' } | { type: 'launched'; who: 'p1' | 'p2' } | { type: 'end'; reason: 'time' | 'firmness' };
+export type KiteMatchEvent = { type: 'cut'; who: 'p1' | 'p2' } | { type: 'clash'; clash: ClashEvent } | { type: 'down'; who: 'p1' | 'p2' } | { type: 'spin'; who: 'p1' | 'p2' } | { type: 'launched'; who: 'p1' | 'p2' } | { type: 'end'; reason: 'time' | 'firmness' };
 
 export interface KiteMatchOptions {
   rules: KiteRuleParams;
@@ -81,6 +106,8 @@ export class KiteMatch {
   time = 0;
   ended: null | 'time' | 'firmness' = null;
   clashes: ClashEvent[] = [];
+  /** Cruzamento das linhas agora (null sem adversário no ar). O HUD e a cena mostram. */
+  gap: LineGap | null = null;
   private cooldown = 0;
   private events: KiteMatchEvent[] = [];
 
@@ -102,6 +129,7 @@ export class KiteMatch {
       secondsAbove: 0,
       input: { x: 0, y: 0, pull: false },
       shaken: 0,
+      cut: null,
     });
     this.flyers = [mk('p1', o.player.name, { x: 0, y: p.anchorHeight, z: 0 }, o.player.traits, o.player.pilot, o.player.assist)];
     if (!o.training && o.opponent) {
@@ -121,7 +149,7 @@ export class KiteMatch {
   }
 
   position(f: Flyer): Vec3 {
-    return kitePosition(f.kite, f.anchor);
+    return f.cut ? f.cut.pos : kitePosition(f.kite, f.anchor);
   }
   height(f: Flyer): number {
     return kiteHeight(f.kite, f.anchor.y);
@@ -133,10 +161,14 @@ export class KiteMatch {
     this.wind.step(dt);
     const g = this.wind.gustAt(this.wind.t);
     for (const f of this.flyers) {
+      if (f.cut) {
+        this.stepCut(f, dt);
+        continue;
+      }
       // Quem não lançar em 4 s recebe o lançamento assistido automático.
-      if (f.kite.phase === 'hand' && this.time > 4) f.input = { ...f.input, pull: true };
+      if (f.kite.phase === 'hand' && this.time > 4) f.input = { ...f.input, pull: true, line: -1 };
       const before = f.kite.phase;
-      const inp = f.shaken > 0 ? { x: f.input.x * 0.4, y: f.input.y * 0.4, pull: f.input.pull } : f.input;
+      const inp = f.shaken > 0 ? { ...f.input, x: f.input.x * 0.4, y: f.input.y * 0.4 } : f.input;
       stepKite(f.kite, inp, {
         p: this.rules.physics,
         traits: f.traits,
@@ -170,22 +202,63 @@ export class KiteMatch {
     else if (flying(opp) && me.kite.phase !== 'flying') opp.secondsAbove += dt;
 
     this.cooldown = Math.max(0, this.cooldown - dt);
-    if (this.cooldown === 0 && flying(me) && flying(opp)) {
-      const pm = this.position(me);
-      const po = this.position(opp);
-      if (len(sub(pm, po)) < this.rules.duel.engageRadius) this.resolveClash(me, opp, pm, po);
+    const pm = this.position(me);
+    const po = this.position(opp);
+    this.gap = flying(me) && flying(opp) && !me.cut && !opp.cut ? lineGap(me.anchor, pm, opp.anchor, po) : null;
+    if (this.cooldown === 0 && this.gap) {
+      const touch = len(sub(pm, po)) < this.rules.duel.engageRadius;
+      const cross = this.gap.dist < this.rules.duel.crossRadius;
+      if (touch || cross) this.resolveClash(me, opp, pm, po, touch ? undefined : this.gap.at);
     }
 
-    for (const f of this.flyers) {
-      if (f.firmness <= 0 && f.kite.phase !== 'down') {
-        // Sem firmeza: desce girando devagar (sem queda brusca).
-        f.kite.phase = 'spin';
-        f.kite.timer = 99;
-      }
-    }
-    const out = this.flyers.find((f) => f.firmness <= 0 && f.kite.phase === 'down');
-    if (out) this.finish('firmness');
-    else if (this.time >= this.rules.duel.seconds) this.finish('time');
+    for (const f of this.flyers) if (f.firmness <= 0 && !f.cut) this.cutLine(f);
+    const fallen = this.flyers.find((f) => f.cut && f.cut.t >= CUT_FALL_SECONDS);
+    if (fallen) this.finish('firmness');
+    else if (this.time >= this.rules.duel.seconds && !this.flyers.some((f) => f.cut)) this.finish('time');
+  }
+
+  /** A linha arrebenta: a pipa fica solta (o vento leva) e o resto da linha cai frouxo. */
+  private cutLine(f: Flyer) {
+    const pos = kitePosition(f.kite, f.anchor);
+    const v = kiteVelocityDir(f.kite);
+    const other = this.flyers.find((x) => x !== f);
+    // onde arrebentou: no cruzamento, se houver; senão perto da pipa
+    const at = this.gap?.at ?? { x: f.anchor.x + (pos.x - f.anchor.x) * 0.8, y: f.anchor.y + (pos.y - f.anchor.y) * 0.8, z: f.anchor.z + (pos.z - f.anchor.z) * 0.8 };
+    const side = other ? Math.sign(pos.x - other.anchor.x) || 1 : 1;
+    f.cut = {
+      t: 0,
+      pos: { ...pos },
+      vel: { x: v.x * 2 + side * 1.2, y: 0.6, z: v.z * 2 - 1.5 },
+      spin: 0,
+      breakAt: at,
+      breakVel: { x: 0, y: 0, z: 0 },
+    };
+    f.kite.phase = 'cut';
+    f.kite.tension = 0;
+    f.kite.pulling = false;
+    this.events.push({ type: 'cut', who: f.id });
+  }
+
+  /** Queda da pipa solta: o vento empurra para longe, ela balança e desce. Determinística. */
+  private stepCut(f: Flyer, dt: number) {
+    const c = f.cut!;
+    c.t += dt;
+    const wind = this.wind.speedAt(this.wind.t, f.traits.windSensitivity);
+    // vento leva para longe (−Z), a pipa plana e cai em zigue-zague
+    const sway = Math.sin(c.t * 3.1 + (f.id === 'p1' ? 0 : 1.7));
+    c.vel.x += (sway * 2.2 - c.vel.x * 0.8) * dt;
+    c.vel.z += (-wind * 0.35 - c.vel.z) * 0.9 * dt;
+    c.vel.y += (-2.4 - c.vel.y) * 1.4 * dt;
+    c.pos.x += c.vel.x * dt;
+    c.pos.y = Math.max(0.3, c.pos.y + c.vel.y * dt);
+    c.pos.z += c.vel.z * dt;
+    c.spin += dt * (2.5 + 1.5 * sway);
+    // a ponta da linha que sobrou cai devagar (fica frouxa até o chão)
+    c.breakVel.y += (-11 - c.breakVel.y) * 1.2 * dt;
+    c.breakVel.z += (-wind * 0.15 - c.breakVel.z) * dt;
+    c.breakAt.y = Math.max(0.05, c.breakAt.y + c.breakVel.y * dt);
+    c.breakAt.z += c.breakVel.z * dt;
+    f.kite.heading += dt * 4;
   }
 
   private finish(reason: 'time' | 'firmness') {
@@ -210,13 +283,13 @@ export class KiteMatch {
     return { height, angle, tension, speed, timing, equipment, total };
   }
 
-  private resolveClash(a: Flyer, b: Flyer, pa: Vec3, pb: Vec3) {
+  private resolveClash(a: Flyer, b: Flyer, pa: Vec3, pb: Vec3, crossAt?: Vec3) {
     const A = this.advantage(a, b, pa, pb);
     const B = this.advantage(b, a, pb, pa);
     const delta = A.total - B.total;
     // Empate técnico: ninguém perde firmeza, só se afastam.
     this.cooldown = this.rules.duel.cooldown;
-    const at = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2, z: (pa.z + pb.z) / 2 };
+    const at = crossAt ?? { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2, z: (pa.z + pb.z) / 2 };
     if (Math.abs(delta) < 0.15) {
       this.separate(a, b, 0.5);
       return;
@@ -281,6 +354,35 @@ export class KiteMatch {
     for (const [name, x, y] of tests) if (x !== y) return { winner: x > y ? 'p1' : 'p2', tiebreak: name };
     return { winner: null, tiebreak: 'empate' };
   }
+}
+
+/**
+ * Distância mais curta entre os segmentos laje→pipa de dois jogadores (as linhas são quase retas
+ * quando esticadas). Ignora o trecho perto das mãos (as lajes são vizinhas, as linhas nascem perto).
+ */
+export function lineGap(a0: Vec3, a1: Vec3, b0: Vec3, b1: Vec3): LineGap {
+  const d1 = sub(a1, a0);
+  const d2 = sub(b1, b0);
+  const r = sub(a0, b0);
+  const A = dot(d1, d1) || 1e-6;
+  const E = dot(d2, d2) || 1e-6;
+  const F = dot(d2, r);
+  const C = dot(d1, r);
+  const B = dot(d1, d2);
+  const den = A * E - B * B;
+  const lo = 0.25;
+  let s = den > 1e-9 ? clamp((B * F - C * E) / den, lo, 1) : 1;
+  let t = (B * s + F) / E;
+  if (t < lo) {
+    t = lo;
+    s = clamp((B * t - C) / A, lo, 1);
+  } else if (t > 1) {
+    t = 1;
+    s = clamp((B - C) / A, lo, 1);
+  }
+  const pa = { x: a0.x + d1.x * s, y: a0.y + d1.y * s, z: a0.z + d1.z * s };
+  const pb = { x: b0.x + d2.x * t, y: b0.y + d2.y * t, z: b0.z + d2.z * t };
+  return { dist: len(sub(pa, pb)), at: { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2, z: (pa.z + pb.z) / 2 } };
 }
 
 /** Foto somente-leitura do céu do ponto de vista de `f` (o que dá para ver da laje). */

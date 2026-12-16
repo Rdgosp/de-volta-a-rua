@@ -212,39 +212,87 @@ export function createKiteMesh(look: KiteLook, segmentsMax = 16): KiteMesh {
   };
 }
 
-/** Linha com barriga (curva quadrática) e cor pela tensão. */
+/**
+ * Linha com barriga (curva quadrática) e cor pela tensão. Desenhada como uma fita virada para a
+ * câmera, com largura que cresce com a distância: fica com ~2–3 px na tela de perto ou de longe
+ * (a linha de 1 px do WebGL some no celular). `slack` > 0 = linha frouxa (arrebentou): barriga grande.
+ */
 export interface KiteLine {
-  root: THREE.Line;
-  update(from: THREE.Vector3, to: THREE.Vector3, tension: number): void;
+  root: THREE.Mesh;
+  update(from: THREE.Vector3, to: THREE.Vector3, tension: number, camera?: THREE.Camera, slack?: number): void;
+  /** Destaque (0…1): a linha fica mais clara e larga quando está quase cruzando com a outra. */
+  setHighlight(k: number): void;
   dispose(): void;
 }
 
 export function createKiteLine(color = '#f3efe6', segments = 24): KiteLine {
-  const pts = Array.from({ length: segments + 1 }, () => new THREE.Vector3());
-  const geo = new THREE.BufferGeometry().setFromPoints(pts);
-  const mat = new THREE.LineBasicMaterial({ color });
+  const n = segments + 1;
+  const pts = Array.from({ length: n }, () => new THREE.Vector3());
+  const pos = new Float32Array(n * 2 * 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const idx: number[] = [];
+  for (let i = 0; i < segments; i++) {
+    const a = i * 2;
+    idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  geo.setIndex(idx);
+  const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, fog: true });
   const base = new THREE.Color(color);
   const hot = new THREE.Color('#ff5a36');
-  const line = new THREE.Line(geo, mat);
-  line.frustumCulled = false;
+  const glow = new THREE.Color('#ffe14d');
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
   const ctrl = new THREE.Vector3();
+  const camPos = new THREE.Vector3();
+  const tan = new THREE.Vector3();
+  const view = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  let highlight = 0;
+  let lastTension = 0;
+  const paint = () => {
+    const hotK = Math.max(0, Math.min(1, (lastTension - 0.7) / 0.3));
+    mat.color.copy(base).lerp(hot, hotK).lerp(glow, highlight * 0.8);
+  };
   return {
-    root: line,
-    update(from, to, tension) {
+    root: mesh,
+    update(from, to, tension, camera, slack = 0) {
       const L = from.distanceTo(to);
-      const sag = L * 0.14 * (1 - Math.min(1, tension)) + 0.15;
+      const sag = L * (0.14 * (1 - Math.min(1, tension)) + 0.5 * slack) + 0.15;
       ctrl.copy(from).add(to).multiplyScalar(0.5);
       ctrl.y -= sag;
-      for (let i = 0; i <= segments; i++) {
+      for (let i = 0; i < n; i++) {
         const t = i / segments;
         const a = (1 - t) * (1 - t);
         const b = 2 * (1 - t) * t;
         const c = t * t;
         pts[i].set(a * from.x + b * ctrl.x + c * to.x, a * from.y + b * ctrl.y + c * to.y, a * from.z + b * ctrl.z + c * to.z);
+        if (pts[i].y < 0.03) pts[i].y = 0.03; // linha frouxa deita no chão/telhado
       }
-      geo.setFromPoints(pts);
-      const hotK = Math.max(0, Math.min(1, (tension - 0.7) / 0.3));
-      mat.color.copy(base).lerp(hot, hotK);
+      if (camera) camera.getWorldPosition(camPos);
+      else camPos.set(0, 4, 0);
+      for (let i = 0; i < n; i++) {
+        const p = pts[i];
+        tan.copy(pts[Math.min(n - 1, i + 1)]).sub(pts[Math.max(0, i - 1)]).normalize();
+        view.copy(p).sub(camPos);
+        const d = view.length();
+        side.crossVectors(tan, view).normalize();
+        // ~0,0022 rad ≈ 2 px num celular deitado; perto da mão não passa de 7 mm
+        const w = Math.max(0.0035, Math.min(0.5, d * (0.0022 + 0.0016 * highlight)));
+        pos[i * 6 + 0] = p.x + side.x * w;
+        pos[i * 6 + 1] = p.y + side.y * w;
+        pos[i * 6 + 2] = p.z + side.z * w;
+        pos[i * 6 + 3] = p.x - side.x * w;
+        pos[i * 6 + 4] = p.y - side.y * w;
+        pos[i * 6 + 5] = p.z - side.z * w;
+      }
+      (geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      lastTension = tension;
+      paint();
+    },
+    setHighlight(k) {
+      highlight = Math.max(0, Math.min(1, k));
+      paint();
     },
     dispose() {
       geo.dispose();

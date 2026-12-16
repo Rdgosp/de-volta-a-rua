@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { effectiveAttributes, skillModifiers } from '../../../core/attributes/attributes';
 import { LeapfrogMatch, simulateJump } from '../gameplay/LeapfrogMatch';
-import { buildCourse, Jump, type JumperStats } from '../physics/jump';
+import { buildCourse, IDEAL_THROTTLE, Jump, type JumperStats } from '../physics/jump';
 import { CHALLENGES, starsFor } from '../rules/challenges';
 import { LEAPFROG_RULESETS } from '../rules/rulesets';
 import { getShoe, SHOE_CATALOG } from '../equipment/catalog';
@@ -122,5 +122,28 @@ describe('Pula-mula — partida', () => {
     m.commit();
     expect(m.best()!.stars).toBe(3);
     expect(m.next()).toBeNull();
+  });
+});
+
+describe('Pula-mula v0.4 — força da corrida (joystick)', () => {
+  const P0 = LEAPFROG_RULESETS[0].params;
+  const make = (throttle: number | undefined) => {
+    const j = new Jump(buildCourse(CHALLENGES[0]), starter, P0.physics);
+    j.throttle = throttle;
+    return simulateJump(j, 0);
+  };
+  it('força ¾ = mesmo pulo do passo automático', () => {
+    const auto = make(undefined);
+    const ideal = make(IDEAL_THROTTLE);
+    expect(ideal.phase).toBe('landed');
+    expect(Math.abs(ideal.landing!.s - auto.landing!.s)).toBeLessThan(0.15);
+  });
+  it('mais força pula mais longe; pouca força fica curto', () => {
+    const fraco = make(0.2);
+    const forte = make(1);
+    const ideal = make(IDEAL_THROTTLE);
+    const dist = (j: Jump) => j.landing?.length ?? j.s - j.takeoffS;
+    expect(dist(forte)).toBeGreaterThan(dist(ideal));
+    expect(dist(fraco)).toBeLessThan(dist(ideal));
   });
 });

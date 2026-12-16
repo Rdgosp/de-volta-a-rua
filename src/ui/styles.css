@@ -2217,3 +2217,200 @@ button {
     transform: scale(1.12);
   }
 }
+
+/* ---------- v0.4: tela deitada ---------- */
+#rotate-hint {
+  display: none;
+}
+@media (orientation: portrait) and (pointer: coarse) {
+  #rotate-hint {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    padding: 24px;
+    text-align: center;
+    background: linear-gradient(#f6cf7f, #e09a52);
+    color: var(--marrom-d);
+  }
+  #rotate-hint p {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+  }
+}
+.rotate-phone {
+  width: 54px;
+  height: 92px;
+  border: 5px solid var(--marrom-d);
+  border-radius: 12px;
+  animation: rotate-phone 1.8s ease-in-out infinite;
+}
+@keyframes rotate-phone {
+  0%,
+  25% {
+    transform: rotate(0deg);
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+
+/* ---------- v0.4: dois joysticks (esquerdo = direção, direito = força) ---------- */
+.dual-sticks {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.ds-zone {
+  position: absolute;
+  bottom: 0;
+  width: 42%;
+  height: 72%;
+  pointer-events: auto;
+  touch-action: none;
+}
+.ds-left {
+  left: 0;
+}
+.ds-right {
+  right: 0;
+}
+.dual-sticks.off .ds-zone {
+  pointer-events: none;
+  opacity: 0.35;
+}
+.ds-base {
+  position: absolute;
+  bottom: calc(var(--sab) + 26px);
+  width: 112px;
+  height: 112px;
+  transform: translate(0, 0);
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.7);
+  background: rgba(59, 37, 22, 0.28);
+  box-shadow: inset 0 0 0 2px rgba(59, 37, 22, 0.25);
+}
+.ds-left .ds-base {
+  left: calc(var(--sal) + 28px);
+}
+.ds-right .ds-base {
+  right: calc(var(--sar) + 28px);
+}
+.ds-zone.active .ds-base {
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  background: rgba(59, 37, 22, 0.38);
+}
+.ds-zone[data-axis='x'] .ds-base {
+  border-radius: 56px / 40px;
+}
+.ds-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46%;
+  height: 46%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fff8e6, #f2b84b);
+  border: 2px solid #fff;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+}
+.ds-label,
+.ds-hint {
+  position: absolute;
+  bottom: calc(var(--sab) + 6px);
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.ds-label {
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  bottom: calc(var(--sab) + 142px);
+}
+.ds-hint {
+  font-size: 0.7rem;
+  opacity: 0.9;
+}
+.ds-left .ds-label,
+.ds-left .ds-hint {
+  left: calc(var(--sal) + 28px);
+}
+.ds-right .ds-label,
+.ds-right .ds-hint {
+  right: calc(var(--sar) + 28px);
+}
+.ds-zone.active .ds-label,
+.ds-zone.active .ds-hint {
+  opacity: 0.4;
+}
+.ds-zone.glow .ds-base {
+  animation: ds-glow 0.9s ease-in-out infinite alternate;
+}
+@keyframes ds-glow {
+  to {
+    box-shadow: 0 0 0 8px rgba(242, 184, 75, 0.6);
+  }
+}
+@media (max-height: 380px) {
+  .ds-base {
+    width: 92px;
+    height: 92px;
+    bottom: calc(var(--sab) + 20px);
+  }
+  .ds-label {
+    bottom: calc(var(--sab) + 116px);
+  }
+}
+
+/* v0.4 Pipa: aviso de linhas cruzando */
+.kite-adv.crossing .kite-adv-label {
+  color: #ffe14d;
+  font-weight: 800;
+  animation: kite-cross 0.5s ease-in-out infinite alternate;
+}
+@keyframes kite-cross {
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kite-adv.crossing .kite-adv-label { animation: none; }
+}
+
+/* v0.4 Pula-mula com joysticks: medidor no meio, entre os dois polegares */
+.lf-card-or {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+@media (orientation: landscape) {
+  .lf-meter {
+    width: min(34vw, 300px);
+    bottom: calc(var(--sab) + 18px);
+  }
+  .lf-steer {
+    bottom: calc(var(--sab) + 18px);
+  }
+}
+/* v0.4: com os dois joysticks, altura/linha/tensão ficam no meio, entre os polegares */
+.kite-scene:has(.dual-sticks) .kite-stats {
+  left: 50%;
+  bottom: calc(var(--sab) + 10px);
+  transform: translateX(-50%);
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 10px;
+}
+.kite-scene:has(.dual-sticks) .kite-tension {
+  width: 80px;
+}

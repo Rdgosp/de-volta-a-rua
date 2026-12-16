@@ -41,3 +41,12 @@ funciona em HTTPS ou localhost — para testar offline no celular, use a URL pub
 8. Loja: botão "3D" mostra a bolinha girando?
 9. Abrir a versão normal (`/de-volta-a-rua/`): o progresso dela continua igual?
 Anotar aparelho, navegador e qualidade escolhida (Configurações) em `KNOWN_ISSUES.md`.
+
+## Roteiro v0.4 (celular deitado, dois joysticks)
+Ainda **não** foi feito em aparelho real; só emulado no computador.
+1. Abra com o celular em pé: deve aparecer "Gire o celular para jogar deitado". Deite o celular e o aviso some.
+2. Bolinha: polegar esquerdo mira, direito puxa para baixo e solta. O tiro sai na direção da mira.
+3. Pipa: o direito para baixo sobe a pipa e para cima dá linha; o esquerdo dirige. No duelo, chegue perto da linha do Nando: as linhas ficam amarelas e aparece o anel. Ao ganhar, a pipa dele deve cair com a linha frouxa.
+4. Pula-mula: empurre o direito para cima (perto de ¾), solte na marca de giz e confira a câmera girando para o lado. No ar, o esquerdo leva para os lados.
+5. Use os dois polegares ao mesmo tempo e veja se um joystick atrapalha o outro.
+6. Confira se nada do placar fica embaixo dos polegares, em celulares pequenos e grandes.

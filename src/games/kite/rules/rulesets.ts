@@ -34,6 +34,8 @@ export interface KiteDuelParams {
   seconds: number;
   /** Distância (m) entre pipas para começar um encontro. */
   engageRadius: number;
+  /** As linhas contam como cruzadas quando passam a menos disto (m) uma da outra. */
+  crossRadius: number;
   /** Intervalo mínimo entre encontros (s). */
   cooldown: number;
   /** Janela (s) da puxada certeira antes do encontro. */
@@ -75,6 +77,7 @@ export const KITE_PHYSICS: KitePhysicsParams = {
 export const KITE_DUEL: KiteDuelParams = {
   seconds: 90,
   engageRadius: 3.2,
+  crossRadius: 0.9,
   cooldown: 1.3,
   timingWindow: 0.45,
   firmness: 100,

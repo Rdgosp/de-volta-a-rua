@@ -39,9 +39,22 @@ export interface KiteInput {
   y: number;
   /** Segurando o botão: recolhe linha. Solto: dá linha. */
   pull: boolean;
+  /**
+   * v0.4 (joystick da FORÇA, analógico): −1 = puxa com tudo · 0 = segura · +1 = solta linha com tudo.
+   * Quando ausente vale o modo antigo (`pull` liga/desliga) — o Nando e os testes antigos usam assim.
+   */
+  line?: number;
 }
 
-export type KitePhase = 'hand' | 'launch' | 'flying' | 'spin' | 'down';
+/** Quanto puxa (0…1) e quanto solta (0…1) neste comando. */
+export function lineAmounts(inp: KiteInput): { pull: number; give: number } {
+  if (inp.line === undefined) return inp.pull ? { pull: 1, give: 0 } : { pull: 0, give: 1 };
+  const v = clamp(inp.line, -1, 1);
+  return { pull: Math.max(0, -v), give: Math.max(0, v) };
+}
+
+/** 'cut': a linha arrebentou no duelo — a pipa vai embora caindo (quem move é o KiteMatch). */
+export type KitePhase = 'hand' | 'launch' | 'flying' | 'spin' | 'down' | 'cut';
 
 export interface KiteState {
   phase: KitePhase;
@@ -151,6 +164,8 @@ export function stepKite(s: KiteState, inp: KiteInput, env: StepEnv, dt = DT): v
   const stab = 0.6 + (pilot.stability / 100) * 0.8;
   const lh = 0.7 + (pilot.lineHandling / 100) * 0.6;
 
+  if (s.phase === 'cut') return;
+  const amt = lineAmounts(inp);
   if (inp.pull && !s.pulling) s.sincePullStart = 0;
   else s.sincePullStart += dt;
   s.pulling = inp.pull;
@@ -205,11 +220,13 @@ export function stepKite(s: KiteState, inp: KiteInput, env: StepEnv, dt = DT): v
   s.cmdX = approach(s.cmdX, clamp(inp.x, -1, 1), resp, dt);
   s.cmdY = approach(s.cmdY, clamp(inp.y, -1, 1), resp, dt);
 
-  // Linha: segurando recolhe; solto dá linha (o vento leva).
-  if (inp.pull) s.line = Math.max(p.lineMin, s.line - p.reelSpeed * lh * dt);
-  else s.line = Math.min(p.lineMax, s.line + p.outSpeed * (0.5 + 0.5 * power) * (windEff / p.wind) * dt);
+  // Linha: puxar recolhe; soltar dá linha (o vento leva). No joystick, a quantidade é proporcional;
+  // com o joystick no centro a linha quase não sai (fica "segurando").
+  const outRate = p.outSpeed * (0.5 + 0.5 * power) * (windEff / p.wind);
+  if (amt.pull > 0.05) s.line = Math.max(p.lineMin, s.line - p.reelSpeed * lh * amt.pull * dt);
+  else s.line = Math.min(p.lineMax, s.line + outRate * (inp.line === undefined ? 1 : 0.15 + 0.85 * amt.give) * dt);
 
-  const steer = (inp.pull ? 1 : 0.4) * (s.phase === 'spin' ? 0.15 : 1);
+  const steer = (inp.line === undefined ? (inp.pull ? 1 : 0.4) : 0.55 + 0.45 * amt.pull) * (s.phase === 'spin' ? 0.15 : 1);
   const mag = Math.hypot(s.cmdX, s.cmdY);
 
   if (s.phase === 'spin') {
@@ -239,7 +256,7 @@ export function stepKite(s: KiteState, inp: KiteInput, env: StepEnv, dt = DT): v
 
   // Velocidade alvo: vento × força da janela × sustentação; puxar acelera.
   const lift = p.lift * traits.lift;
-  const vTarget = windEff * lift * (0.12 + 1.2 * power) * (inp.pull ? 1.25 : 0.7);
+  const vTarget = windEff * lift * (0.12 + 1.2 * power) * (0.7 + 0.55 * amt.pull);
   const tau = p.drag * traits.mass;
   s.speed = approach(s.speed, s.phase === 'spin' ? vTarget * 0.35 : vTarget, tau, dt);
 
@@ -249,7 +266,7 @@ export function stepKite(s: KiteState, inp: KiteInput, env: StepEnv, dt = DT): v
   s.az += ((s.speed * Math.sin(s.heading)) / (L * Math.max(0.25, Math.cos(s.el)))) * dt;
 
   // Gravidade: com linha frouxa (soltando) a pipa afunda e vai com o vento.
-  const slack = inp.pull ? 0.25 : 0.6;
+  const slack = 0.6 - 0.35 * amt.pull;
   const sink = (p.gravity * traits.mass * slack) / Math.max(0.5, lift * (windEff / p.wind));
   s.el -= sink * (1 - 0.5 * power) * dt * (s.phase === 'spin' ? 2 : 1);
   // Rajada sacode a altura (menos com estabilidade).
@@ -267,7 +284,7 @@ export function stepKite(s: KiteState, inp: KiteInput, env: StepEnv, dt = DT): v
   }
 
   // Tensão (0…1): puxar + vento + posição; rajada dá picos (estabilidade amortece).
-  const tTarget = clamp((inp.pull ? 0.42 : 0.1) + 0.4 * power * (windEff / p.wind) * (inp.pull ? 1 : 0.5) + (0.18 * Math.max(0, env.gust) * traits.windSensitivity) / stab, 0, 1.3);
+  const tTarget = clamp(0.1 + 0.32 * amt.pull - 0.06 * amt.give + 0.4 * power * (windEff / p.wind) * (0.5 + 0.5 * amt.pull) + (0.18 * Math.max(0, env.gust) * traits.windSensitivity) / stab, 0, 1.3);
   s.tension = approach(s.tension, tTarget, 0.15, dt);
 
   // Sobrecarga: se a tensão passa do limite por muito tempo, a pipa embica (não quebra nada).
