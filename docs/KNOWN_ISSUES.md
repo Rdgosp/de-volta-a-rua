@@ -36,7 +36,7 @@
 - O teste de interface "primeira vez: 1 toque em JOGAR…" em 320×568 falhou 1 vez com a máquina sob carga total e passou ao repetir.
 - Economia das brincadeiras novas é provisória; o desafio 11 (20 pessoas) exige melhorias altas.
 
-## v0.4 (experimental, ainda não publicada)
+## v0.4 (experimental, /v04/)
 - Testado só em navegador de computador emulando celular deitado (568×320, 812×375 e 932×430). **Nenhum aparelho físico foi testado** nesta versão.
 - O travamento da orientação (`screen.orientation.lock`) só funciona em alguns navegadores Android, e em geral só com tela cheia ou com o app instalado. No iPhone vale só o aviso "Gire o celular".
 - O pedido falava em "9:16". Foi feito em 16:9 deitado; se a intenção era outra, é preciso rever a disposição da tela.

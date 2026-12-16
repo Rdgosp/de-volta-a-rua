@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.0-alpha.1 — 2026-12-16 (experimental, branch `v0.4`, ainda não publicada)
+## v0.4.0-alpha.1 — 2026-12-16 (experimental, branch `v0.4`, publicada em `/v04/`)
 Mudança de tela e de controle depois do teste no celular. O pedido dizia "9:16"; foi lido como **celular deitado (16:9)**, porque é o formato que comporta dois joysticks.
 - **Tela deitada**: o manifesto pede paisagem e o app tenta travar a orientação no primeiro toque. Com o celular em pé aparece "Gire o celular para jogar deitado".
 - **Dois joysticks, mesmo padrão nas três brincadeiras** (`core/input/DualSticks.ts`): **esquerdo = DIREÇÃO**, **direito = FORÇA/LINHA**. Os joysticks aparecem onde o polegar encosta. Soltar o direito lança (tiro da bolinha, pulo da pula-mula).
@@ -21,6 +21,7 @@ Mudança de tela e de controle depois do teste no celular. O pedido dizia "9:16"
   - 92 unitários (novos: cruzamento das linhas, linha proporcional ao joystick, fluxo do corte, força de corrida);
   - 35 de interface, agora em três telas deitadas: 568×320, 812×375 e 932×430.
 - Save **não** mudou (continua v3).
+- Publicação: https://rdgosp.github.io/de-volta-a-rua/v04/ tem save (`dvr.x4.save`) e cache (`dvrx4-`) próprios. Na primeira abertura só lê o progresso da v0.3 (senão v0.2, senão a estável). A estável, a `/v02/` e a `/v03/` continuam no ar sem mudança.
 
 ## v0.3.0 — 2026-12-16 (experimental, branch `v0.3`, publicada em `/v03/`)
 Expansão do universo jogável: três brincadeiras no mesmo núcleo. A estável (`/`) e a `/v02/` não mudam.
