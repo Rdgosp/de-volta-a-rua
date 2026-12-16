@@ -25,6 +25,8 @@ export const debugState = {
   /** Sobrescritas de física (aplicadas na próxima partida/recomeço). */
   physics: {} as Partial<{ friction: number; restitution: number; baseMaxSpeed: number; linearDamping: number }>,
   targetCount: null as number | null,
+  /** v0.3 — libera todos os desafios da Pula-mula na tela de preparação. */
+  unlockAll: false,
   botDifficulty: null as Difficulty | null,
   session: null as DebugSessionHandle | null,
   logs: [] as LogEntry[],

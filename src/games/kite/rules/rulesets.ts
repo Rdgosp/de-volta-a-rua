@@ -48,10 +48,10 @@ export interface KiteDuelParams {
   groundPenalty: number;
 }
 
-export interface KiteRuleParams {
+export type KiteRuleParams = {
   physics: KitePhysicsParams;
   duel: KiteDuelParams;
-}
+};
 
 export type KiteRuleset = Ruleset<KiteRuleParams>;
 

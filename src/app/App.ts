@@ -1,8 +1,8 @@
-import type { Difficulty, GameSession, MatchConfiguration, MatchResult, PlayerProfile, Reward } from '../core/contracts';
+import type { Difficulty, GameSession, MatchConfiguration, MatchRequest, MatchResult, PlayerProfile, Reward } from '../core/contracts';
 import { AudioEngine } from '../core/audio/AudioEngine';
 import { LocalStorageAdapter, MemoryStorageAdapter } from '../core/storage/LocalStorageAdapter';
 import { SaveManager } from '../core/storage/SaveManager';
-import { claimReward, computeReward } from '../core/rewards/rewards';
+import { claimReward, computeReward, improvements } from '../core/rewards/rewards';
 import { getGame } from '../games/registry/registry';
 import { getRuleset, TUTORIAL_RULESET } from '../games/marbles/rules/rulesets';
 import { customRuleset } from '../games/marbles/rules/rulesets';
@@ -15,8 +15,10 @@ import { playScreen } from '../ui/screens/play';
 import { resultScreen } from '../ui/screens/result';
 import { shopScreen } from '../ui/screens/shop';
 import { settingsScreen } from '../ui/screens/settings';
+import { modesScreen } from '../ui/screens/modes';
+import { gameSetupScreen } from '../ui/screens/gameSetup';
 
-export type Route = 'home' | 'play' | 'match' | 'result' | 'shop' | 'inventory' | 'settings';
+export type Route = 'home' | 'modes' | 'game' | 'play' | 'match' | 'result' | 'shop' | 'inventory' | 'settings';
 
 export interface Screen {
   el: HTMLElement;
@@ -33,10 +35,13 @@ export interface StoredResult {
   prevCoins: number;
   prevXp: number;
   prevLevel: number;
+  /** Pedido usado nesta partida, para a revanche sem voltar à seleção. */
+  request?: MatchRequest;
 }
 
 const CHECKPOINT_KEY = 'dvr.match.checkpoint';
 const LAST_RESULT_KEY = 'dvr.lastResult';
+const SELECTED_GAME_KEY = 'dvr.selectedGame';
 
 /** Controlador da aplicação: rotas, save, áudio e ciclo de vida das partidas. */
 export class App {
@@ -87,7 +92,7 @@ export class App {
 
   private fromHash(initial = false): void {
     const r = (location.hash.replace(/^#\/?/, '') || 'home') as Route;
-    const valid: Route[] = ['home', 'play', 'result', 'shop', 'inventory', 'settings'];
+    const valid: Route[] = ['home', 'modes', 'game', 'play', 'result', 'shop', 'inventory', 'settings'];
     if (r === 'match') {
       // Recarregou no meio da partida: volta à tela inicial, que oferece "Continuar partida".
       if (!this.session) this.go('home', true);
@@ -118,6 +123,12 @@ export class App {
     this.route = route;
     let s: Screen;
     switch (route) {
+      case 'modes':
+        s = modesScreen(this);
+        break;
+      case 'game':
+        s = this.selectedGame === 'marbles' ? playScreen(this) : gameSetupScreen(this, this.selectedGame);
+        break;
       case 'play':
         s = playScreen(this);
         break;
@@ -125,10 +136,10 @@ export class App {
         s = resultScreen(this, this.lastResult()!);
         break;
       case 'shop':
-        s = shopScreen(this, 'shop');
+        s = shopScreen(this, 'shop', this.shopCategory);
         break;
       case 'inventory':
-        s = shopScreen(this, 'inventory');
+        s = shopScreen(this, 'inventory', this.shopCategory);
         break;
       case 'settings':
         s = settingsScreen(this);
@@ -191,8 +202,62 @@ export class App {
     const difficulty = tutorial ? 'easy' : opts.difficulty ?? p.settings.difficulty;
     const config = buildSingleMatch(p, 'marbles', ruleset, difficulty);
     config.tutorial = tutorial;
+    this.lastRequest = undefined;
     this.clearCheckpoint();
     this.launch(config);
+  }
+
+  /** Categoria aberta na loja (bolinhas, pipas, calçados, melhorias). */
+  shopCategory = 'marbles';
+
+  openShop(tab: 'shop' | 'inventory', category: string): void {
+    this.shopCategory = category;
+    this.go(tab);
+  }
+
+  /** Só no modo debug: libera todos os desafios para teste (não é segurança). */
+  get debugUnlockAll(): boolean {
+    return this.debug && debugState.unlockAll === true;
+  }
+
+  /** Brincadeira escolhida na tela de modos (sobrevive a recarregar a página). */
+  get selectedGame(): string {
+    try {
+      const id = sessionStorage.getItem(SELECTED_GAME_KEY);
+      if (id && getGame(id)?.createSession) return id;
+    } catch {
+      /* ignorado */
+    }
+    return 'marbles';
+  }
+
+  selectGame(id: string): void {
+    try {
+      sessionStorage.setItem(SELECTED_GAME_KEY, id);
+    } catch {
+      /* ignorado */
+    }
+  }
+
+  /** Começa qualquer brincadeira. A bolinha mantém o caminho antigo (regras, tutorial, checkpoint). */
+  startGame(gameId: string, req: MatchRequest = {}): void {
+    if (gameId === 'marbles') return this.startMatch({ rulesetId: req.rulesetId, difficulty: req.difficulty, tutorial: req.tutorial });
+    const game = getGame(gameId);
+    if (!game?.buildMatch || !game.createSession) return;
+    const p = this.profile;
+    const request: MatchRequest = { ...req, tutorial: req.tutorial ?? !p.tutorialDone[gameId] };
+    const config = game.buildMatch(p, request);
+    this.lastRequest = { ...req, tutorial: false };
+    this.launch(config);
+  }
+
+  private lastRequest: MatchRequest | undefined;
+
+  /** Revanche com o mesmo pedido (mesma variante, dificuldade, desafio). */
+  rematch(s: StoredResult): void {
+    const gameId = s.result.gameId;
+    if (gameId === 'marbles') return this.startMatch({ tutorial: false });
+    this.startGame(gameId, { ...(s.request ?? { variant: s.result.variant }), tutorial: false });
   }
 
   resumeMatch(): void {
@@ -250,11 +315,21 @@ export class App {
   private finishMatch(result: MatchResult, config: MatchConfiguration): void {
     this.clearCheckpoint();
     const before = this.profile;
-    const prog = before.progression['marbles'];
+    const gameId = config.gameId;
+    const prog = before.progression[gameId];
     const records: string[] = [];
     const myScore = result.scores['human'] ?? 0;
-    if (prog && myScore > prog.bestScore && prog.matches > 0) records.push(`Novo recorde: ${myScore} bolinhas numa partida!`);
-    if (prog && result.outcome === 'win' && prog.currentWinStreak + 1 > prog.bestWinStreak && prog.currentWinStreak + 1 >= 2) records.push(`Melhor sequência: ${prog.currentWinStreak + 1} vitórias seguidas!`);
+    if (gameId === 'marbles') {
+      if (prog && myScore > prog.bestScore && prog.matches > 0) records.push(`Novo recorde: ${myScore} bolinhas numa partida!`);
+    } else if (!before.claimedMatchIds.includes(result.matchId)) {
+      const labels = getGame(gameId)?.recordLabels ?? {};
+      for (const k of improvements(before, result).records) {
+        const l = labels[k];
+        const had = (before.records?.[k] ?? 0) > 0;
+        if (l && had) records.push(`Novo recorde — ${l.label}: ${result.records![k]}${l.unit}`);
+      }
+    }
+    if (prog && result.outcome === 'win' && !result.variant?.startsWith('training') && prog.currentWinStreak + 1 > prog.bestWinStreak && prog.currentWinStreak + 1 >= 2) records.push(`Melhor sequência: ${prog.currentWinStreak + 1} vitórias seguidas!`);
     let reward: Reward = computeReward(result, 'human');
     let granted = false;
     this.save.update((p) => {
@@ -263,7 +338,7 @@ export class App {
         reward = out.reward;
         granted = true;
       }
-      if (config.tutorial) p.tutorialDone['marbles'] = true;
+      if (config.tutorial) p.tutorialDone[gameId] = true;
     });
     const stored: StoredResult = {
       result,
@@ -275,6 +350,7 @@ export class App {
       prevCoins: before.coins,
       prevXp: before.xp,
       prevLevel: before.level,
+      request: gameId === 'marbles' ? undefined : this.lastRequest,
     };
     try {
       localStorage.setItem(LAST_RESULT_KEY, JSON.stringify(stored));

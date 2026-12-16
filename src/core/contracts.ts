@@ -102,6 +102,8 @@ export interface PlayerSettings extends AudioSettings {
   handedness: 'right' | 'left';
   /** Tom de pele da mão (índice da paleta em pov/hands.ts, 0–4). */
   skinTone: number;
+  /** v0.3 — ajuda de iniciante na pipa/pula-mula. 'auto' diminui com a prática. Campo opcional (aditivo). */
+  assist?: 'auto' | 'on' | 'off';
 }
 
 export type ViewMode = '3d' | '2d';
@@ -225,8 +227,43 @@ export interface GameDefinition {
   equipmentNoun?: { one: string; many: string; article: 'a' | 'o' };
   /** v0.3 — id do equipamento inicial gratuito. */
   starterItemId?: ItemId;
+  /** v0.3 — variantes jogáveis (Duelo, Treino, Desafios…) mostradas na tela da brincadeira. */
+  variants?: GameVariant[];
+  /** v0.3 — nome do adversário controlado pelo computador (ex.: "Nando"). */
+  opponentName?: string;
+  /** v0.3 — como exibir cada recorde (chave de MatchResult.records → rótulo e unidade). */
+  recordLabels?: Record<string, { label: string; unit: string; decimals?: number }>;
+  /** v0.3 — desafios em sequência (0–3 estrelas), usados pela variante 'challenge'. */
+  challenges?: GameChallengeInfo[];
+  /** v0.3 — monta a configuração da partida a partir do perfil (sem tocar na economia). */
+  buildMatch?(profile: PlayerProfile, req: MatchRequest): MatchConfiguration;
   /** Cria uma sessão de partida montada no elemento informado. */
   createSession?(host: HTMLElement, config: MatchConfiguration, cb: GameSessionCallbacks, ctx: SessionContext): GameSession;
+}
+
+export interface GameChallengeInfo {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface GameVariant {
+  id: string;
+  name: string;
+  description: string;
+  needsDifficulty?: boolean;
+  /** Texto curto sobre recompensa ("Sem Tostões — só treino"). */
+  rewardNote?: string;
+}
+
+/** Pedido de partida vindo da interface (a brincadeira transforma em MatchConfiguration). */
+export interface MatchRequest {
+  variant?: string;
+  difficulty?: Difficulty;
+  rulesetId?: string;
+  tutorial?: boolean;
+  options?: Record<string, unknown>;
+  seed?: number;
 }
 
 /** Serviços da plataforma que uma sessão pode usar (áudio, vibração, ajustes). */

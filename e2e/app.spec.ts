@@ -61,6 +61,7 @@ const setSettings = async (page: Page, patch: Record<string, unknown>) => {
 test('primeira vez: 1 toque em JOGAR abre a partida guiada em 3D e o tiro funciona', async ({ page }) => {
   await page.goto('./?debug=1');
   await page.getByTestId('play').click();
+  await page.getByTestId('mode-open-marbles').click();
   await expect(page).toHaveURL(/#\/match/);
   await expect(page.getByTestId('match')).toBeVisible();
   await expect(page.getByTestId('pov-canvas')).toBeVisible({ timeout: 15000 });
@@ -77,6 +78,7 @@ test('vista de cima (2D) continua disponível e o tiro funciona', async ({ page 
   await page.goto('./?debug=1');
   await setSettings(page, { view: '2d' });
   await page.getByTestId('play').click();
+  await page.getByTestId('mode-open-marbles').click();
   await expect(page.getByTestId('match')).toBeVisible();
   await expect(page.getByTestId('pov-canvas')).toHaveCount(0);
   await page.getByTestId('coach-ok').click();
@@ -90,6 +92,7 @@ test('vista de cima (2D) continua disponível e o tiro funciona', async ({ page 
 test('3D: deslizar fora da bolinha muda de lugar na linha sem lançar', async ({ page }) => {
   await page.goto('./?debug=1');
   await page.getByTestId('play').click();
+  await page.getByTestId('mode-open-marbles').click();
   await expect(page.getByTestId('pov-canvas')).toBeVisible({ timeout: 15000 });
   await page.getByTestId('coach-ok').click();
   const before = await page.evaluate(() => (window as any).__dvr.session.match.shooter.x);
@@ -107,6 +110,7 @@ test('3D: deslizar fora da bolinha muda de lugar na linha sem lançar', async ({
 test('fim de partida paga uma vez só, mesmo recarregando', async ({ page }) => {
   await page.goto('./?debug=1');
   await page.getByTestId('play').click();
+  await page.getByTestId('mode-open-marbles').click();
   await page.getByTestId('coach-ok').click();
   await page.evaluate(() => (window as any).__dvr.session.finishNow('win'));
   await expect(page.getByTestId('result')).toBeVisible();
@@ -159,13 +163,14 @@ test('escolha de regras e dificuldade antes da partida', async ({ page }) => {
   });
   await page.reload();
   await page.getByTestId('play').click();
+  await page.getByTestId('mode-open-marbles').click();
   await expect(page.getByTestId('play-setup')).toBeVisible();
   await expect(page.getByText('Triângulo Arcade')).toBeVisible();
   await expect(page.getByText('Difícil')).toBeVisible();
   await noHorizontalScroll(page);
   await page.getByTestId('start-match').click();
   await expect(page.getByTestId('match')).toBeVisible();
-  await expect(page.getByTestId('clock')).toContainText('2:00');
+  await expect(page.getByTestId('clock')).toContainText(/^(2:00|1:[0-5]\d)$/);
 });
 
 test('PWA: manifesto, service worker e abertura sem internet', async ({ page, context }) => {

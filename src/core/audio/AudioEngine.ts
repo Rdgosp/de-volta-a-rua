@@ -17,7 +17,20 @@ export type SfxName =
   | 'error'
   | 'tick'
   | 'levelup'
-  | 'turn';
+  | 'turn'
+  // pipa
+  | 'paper'
+  | 'reel'
+  | 'can'
+  | 'clash'
+  | 'duelStart'
+  // pula-mula
+  | 'step'
+  | 'jump'
+  | 'land'
+  | 'touch'
+  | 'cheer'
+  | 'star';
 
 /**
  * Áudio 100% sintetizado com Web Audio (nenhum arquivo de som, nenhum direito autoral).
@@ -28,6 +41,11 @@ export type SfxName =
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  private windSrc: AudioBufferSourceNode | null = null;
+  private windGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
+  private humOsc: OscillatorNode | null = null;
+  private humGain: GainNode | null = null;
   private sfxBus!: GainNode;
   private musicBus!: GainNode;
   private ambBus!: GainNode;
@@ -187,6 +205,49 @@ export class AudioEngine {
         this.tone(out, t, 660, 0.1, 0.1, 'sine');
         this.tone(out, t + 0.09, 990, 0.14, 0.1, 'sine');
         break;
+      case 'paper':
+        // papel de seda estalando no vento
+        this.noiseHit(out, t, 0.2 + i * 0.3, 2500 + Math.random() * 2000, 0.05, 'bandpass');
+        this.noiseHit(out, t + 0.04, 0.12 + i * 0.2, 3200, 0.04, 'bandpass');
+        break;
+      case 'reel':
+        // catraca da lata girando
+        for (let k = 0; k < 4; k++) this.noiseHit(out, t + k * 0.03, 0.15 + i * 0.15, 4200, 0.012);
+        break;
+      case 'can':
+        this.glass(out, t, i * 0.5, 620, 0.6);
+        this.thud(out, t, i * 0.4, 260);
+        break;
+      case 'clash':
+        this.noiseHit(out, t, 0.3 + i * 0.4, 1800, 0.12, 'bandpass');
+        this.tone(out, t, 440 + i * 200, 0.12, 0.12, 'triangle');
+        break;
+      case 'duelStart':
+        [392, 523, 659].forEach((f, k) => this.tone(out, t + k * 0.09, f, 0.18, 0.16, 'square', 0.02));
+        break;
+      case 'step':
+        this.thud(out, t, 0.25 + i * 0.25, 90);
+        this.noiseHit(out, t, 0.08 + i * 0.1, 1200, 0.03);
+        break;
+      case 'jump':
+        this.noiseHit(out, t, 0.2 + i * 0.3, 900, 0.14, 'bandpass');
+        this.tone(out, t, 300, 0.16, 0.08, 'sine');
+        break;
+      case 'land':
+        this.thud(out, t, 0.4 + i * 0.5, 80);
+        this.noiseHit(out, t, 0.15 + i * 0.25, 900, 0.08);
+        break;
+      case 'touch':
+        this.thud(out, t, 0.3, 160);
+        this.tone(out, t, 260, 0.1, 0.08, 'triangle');
+        break;
+      case 'cheer':
+        for (let k = 0; k < 3; k++) this.noiseHit(out, t + k * 0.12, 0.25, 900 + k * 300, 0.4, 'bandpass');
+        break;
+      case 'star':
+        this.tone(out, t, 1319, 0.2, 0.16, 'triangle');
+        this.tone(out, t + 0.06, 1976, 0.26, 0.12, 'sine');
+        break;
     }
   }
 
@@ -252,6 +313,61 @@ export class AudioEngine {
     o.connect(g).connect(out);
     o.start(t);
     o.stop(t + dur + 0.05);
+  }
+
+  /**
+   * Vento contínuo da pipa/corrida (0 = calmo, 1 = forte) e tensão da linha (zumbido agudo).
+   * Usa os mesmos nós do rolamento só que com outro filtro — só um laço contínuo ativo por vez.
+   */
+  setWind(level: number, tension = 0): void {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const c = this.ctx;
+    if (!this.windGain) {
+      const s = c.createBufferSource();
+      s.buffer = this.noiseBuf;
+      s.loop = true;
+      this.windFilter = c.createBiquadFilter();
+      this.windFilter.type = 'bandpass';
+      this.windFilter.Q.value = 0.7;
+      this.windGain = c.createGain();
+      this.windGain.gain.value = 0;
+      s.connect(this.windFilter).connect(this.windGain).connect(this.sfxBus);
+      s.start();
+      this.windSrc = s;
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = 520;
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1400;
+      this.humGain = c.createGain();
+      this.humGain.gain.value = 0;
+      o.connect(lp).connect(this.humGain).connect(this.sfxBus);
+      o.start();
+      this.humOsc = o;
+    }
+    const on = this.settings.sfx ? 1 : 0;
+    const l = Math.max(0, Math.min(1, level)) * on;
+    const k = Math.max(0, Math.min(1, tension)) * on;
+    this.windGain.gain.setTargetAtTime(l * 0.16, c.currentTime, 0.15);
+    this.windFilter!.frequency.setTargetAtTime(300 + l * 900, c.currentTime, 0.2);
+    this.humGain!.gain.setTargetAtTime(k > 0.75 ? (k - 0.75) * 0.05 : 0, c.currentTime, 0.08);
+    this.humOsc!.frequency.setTargetAtTime(420 + k * 260, c.currentTime, 0.08);
+  }
+
+  /** Desliga o laço de vento/tensão (ao sair do modo). */
+  stopWind(): void {
+    try {
+      this.windSrc?.stop();
+      this.humOsc?.stop();
+    } catch {
+      /* já parado */
+    }
+    this.windSrc = null;
+    this.humOsc = null;
+    this.windGain = null;
+    this.humGain = null;
+    this.windFilter = null;
   }
 
   /** Som contínuo de rolamento na terra (0 = parado, 1 = rápido). */

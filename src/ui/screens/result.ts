@@ -1,7 +1,8 @@
 import type { App, Screen, StoredResult } from '../../app/App';
 import { coinIcon, countUp, fmt, h } from '../dom';
+import { getGame } from '../../games/registry/registry';
 
-const TITLE = { win: 'VOCÊ GANHOU!', loss: 'O JUNINHO GANHOU', draw: 'EMPATE!' } as const;
+const TITLE = (opp: string) => ({ win: 'VOCÊ GANHOU!', loss: `O ${opp.toUpperCase()} GANHOU`, draw: 'EMPATE!' }) as const;
 const SUB = {
   win: ['Mão boa! A rua inteira viu.', 'Ganhou de lavada!', 'Bolinha certeira!'],
   loss: ['Faltou pouco. Bora a revanche?', 'Treino é treino. Vamos de novo!', 'Ele teve sorte… ou não?'],
@@ -10,6 +11,10 @@ const SUB = {
 
 export function resultScreen(app: App, s: StoredResult): Screen {
   const r = s.result;
+  const isMarbles = r.gameId === 'marbles';
+  const game = getGame(r.gameId);
+  const opp = isMarbles ? 'Juninho' : (game?.opponentName ?? 'Adversário');
+  const solo = !isMarbles && !('bot' in r.scores);
   const me = r.scores['human'] ?? 0;
   const bot = r.scores['bot'] ?? 0;
   const subs = SUB[r.outcome];
@@ -23,15 +28,22 @@ export function resultScreen(app: App, s: StoredResult): Screen {
   const st = r.stats;
   const mins = Math.floor(r.durationMs / 60000);
   const secs = Math.round((r.durationMs % 60000) / 1000);
-  const statRows: [string, string][] = [
-    ['Suas jogadas', fmt(st.shots ?? 0)],
-    ['Melhor jogada', `${fmt(st.bestShot ?? 0)} bolinha${st.bestShot === 1 ? '' : 's'}`],
-    ['Batidas', fmt(st.hits ?? 0)],
-    ['Duração', `${mins}:${String(secs).padStart(2, '0')}`],
-  ];
-  if (r.tiebreak) statRows.push(['Desempate', `${st.tiebreakHuman ?? 0} × ${st.tiebreakBot ?? 0}`]);
-  const prog = app.profile.progression['marbles'];
-  if (prog) statRows.push(['Vitórias no total', `${fmt(prog.wins)} de ${fmt(prog.matches)}`]);
+  const statRows: [string, string][] = isMarbles
+    ? [
+        ['Suas jogadas', fmt(st.shots ?? 0)],
+        ['Melhor jogada', `${fmt(st.bestShot ?? 0)} bolinha${st.bestShot === 1 ? '' : 's'}`],
+        ['Batidas', fmt(st.hits ?? 0)],
+      ]
+    : (r.summary?.lines ?? []).map((l) => [l.label, l.value] as [string, string]);
+  statRows.push(['Duração', `${mins}:${String(secs).padStart(2, '0')}`]);
+  if (r.tiebreak && isMarbles) statRows.push(['Desempate', `${st.tiebreakHuman ?? 0} × ${st.tiebreakBot ?? 0}`]);
+  const prog = app.profile.progression[r.gameId];
+  if (prog && !solo) statRows.push(['Vitórias no total', `${fmt(prog.wins)} de ${fmt(prog.matches)}`]);
+  const title = r.summary?.title ?? TITLE(opp)[r.outcome];
+  const subtitle = r.summary?.subtitle ?? sub;
+  const diffName = s.difficulty === 'easy' ? 'Fácil' : s.difficulty === 'hard' ? 'Difícil' : 'Normal';
+  const variantName = game?.variants?.find((v) => v.id === r.variant)?.name;
+  const caption = isMarbles ? `${s.configRulesetName} · ${diffName}` : [game?.name, variantName, solo ? null : diffName].filter(Boolean).join(' · ');
 
   const el = h(
     'main',
@@ -40,16 +52,19 @@ export function resultScreen(app: App, s: StoredResult): Screen {
       'div',
       { class: 'result-hero' },
       h('div', { class: 'burst', 'aria-hidden': 'true' }),
-      h('h1', { class: 'result-title', 'data-testid': 'result-title' }, TITLE[r.outcome]),
-      h('p', { class: 'result-sub' }, sub),
-      h(
-        'div',
-        { class: 'final-score' },
-        h('div', { class: 'fs-side' }, h('span', { class: 'fs-name' }, 'VOCÊ'), h('span', { class: 'fs-num', 'data-testid': 'final-human' }, String(me))),
-        h('span', { class: 'fs-x' }, '×'),
-        h('div', { class: 'fs-side' }, h('span', { class: 'fs-name' }, 'JUNINHO'), h('span', { class: 'fs-num' }, String(bot))),
-      ),
-      h('p', { class: 'small muted' }, `${s.configRulesetName} · ${s.difficulty === 'easy' ? 'Fácil' : s.difficulty === 'hard' ? 'Difícil' : 'Normal'}`),
+      h('h1', { class: 'result-title', 'data-testid': 'result-title' }, title),
+      h('p', { class: 'result-sub' }, subtitle),
+      solo
+        ? null
+        : h(
+            'div',
+            { class: 'final-score' },
+            h('div', { class: 'fs-side' }, h('span', { class: 'fs-name' }, 'VOCÊ'), h('span', { class: 'fs-num', 'data-testid': 'final-human' }, fmt(me))),
+            h('span', { class: 'fs-x' }, '×'),
+            h('div', { class: 'fs-side' }, h('span', { class: 'fs-name' }, opp.toUpperCase()), h('span', { class: 'fs-num' }, fmt(bot))),
+          ),
+      r.stars ? h('div', { class: 'result-stars', 'data-testid': 'result-stars', 'aria-label': `${r.stars.stars} de 3 estrelas` }, '★'.repeat(r.stars.stars) + '☆'.repeat(3 - r.stars.stars)) : null,
+      h('p', { class: 'small muted' }, caption),
     ),
     h(
       'div',
@@ -70,12 +85,13 @@ export function resultScreen(app: App, s: StoredResult): Screen {
     h(
       'div',
       { class: 'page-foot result-actions' },
-      h('button', { class: 'btn btn-play', 'data-testid': 'play-again', onclick: () => (app.click(), app.startMatch({ tutorial: false })) }, h('span', { class: 'play-label' }, 'JOGAR NOVAMENTE')),
+      h('button', { class: 'btn btn-play', 'data-testid': 'play-again', onclick: () => (app.click(), app.rematch(s)) }, h('span', { class: 'play-label' }, isMarbles || !solo ? 'REVANCHE' : 'JOGAR NOVAMENTE')),
       h(
         'div',
         { class: 'row' },
-        h('button', { class: 'btn', 'data-testid': 'go-upgrade', onclick: () => (app.click(), app.go('inventory')) }, 'Melhorar equipamento'),
-        h('button', { class: 'btn btn-ghost', 'data-testid': 'go-home', onclick: () => (app.click('back'), app.go('home')) }, 'Voltar'),
+        h('button', { class: 'btn', 'data-testid': 'go-upgrade', onclick: () => (app.click(), app.openShop(isMarbles ? 'inventory' : 'shop', isMarbles ? 'marbles' : 'skills')) }, 'Melhorar equipamento'),
+        h('button', { class: 'btn btn-ghost', 'data-testid': 'go-modes', onclick: () => (app.click('back'), app.go('modes')) }, 'Trocar modo'),
+        h('button', { class: 'btn btn-ghost', 'data-testid': 'go-home', onclick: () => (app.click('back'), app.go('home')) }, 'Início'),
       ),
     ),
   );

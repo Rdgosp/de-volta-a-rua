@@ -1,5 +1,6 @@
 import type { GameDefinition } from '../../core/contracts';
 import { marblesGame } from '../marbles';
+import { kiteGame } from '../kite';
 
 /**
  * Catálogo de brincadeiras. Novas brincadeiras entram aqui como GameDefinition.
@@ -7,9 +8,9 @@ import { marblesGame } from '../marbles';
  */
 export const GAMES: GameDefinition[] = [
   marblesGame,
+  kiteGame,
   { id: 'pula-mula', name: 'Pula-mula', tagline: 'Em breve', status: 'coming-soon', icon: '🤸' },
   { id: 'piao', name: 'Pião', tagline: 'Em breve', status: 'coming-soon', icon: '🌀' },
-  { id: 'pipa', name: 'Pipa', tagline: 'Em breve', status: 'coming-soon', icon: '🪁' },
 ];
 
 export const getGame = (id: string): GameDefinition | undefined => GAMES.find((g) => g.id === id);

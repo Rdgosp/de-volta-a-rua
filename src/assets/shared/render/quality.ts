@@ -83,3 +83,14 @@ export class AdaptiveResolution {
     return before !== this.scale;
   }
 }
+
+/** Renderizador de software (SwiftShader/llvmpipe) → qualidade baixa. */
+export function detectSoftwareGpu(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    return /swiftshader|llvmpipe|software|basic render/i.test(name);
+  } catch {
+    return false;
+  }
+}

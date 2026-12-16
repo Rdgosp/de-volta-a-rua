@@ -26,7 +26,7 @@ import {
   type CameraTarget,
   type Vec3,
 } from './povMath';
-import { AdaptiveResolution, resolveQuality, type QualityProfile } from './quality';
+import { AdaptiveResolution, detectSoftwareGpu, resolveQuality, type QualityProfile } from './quality';
 import { blobShadowTexture, dashTexture, puffTexture } from './textures';
 
 /**
@@ -67,15 +67,6 @@ interface Puff {
 
 type InputMode = 'idle' | 'aim' | 'place' | 'orbit';
 
-function detectSoftwareGpu(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
-  try {
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-    return /swiftshader|llvmpipe|software|basic render/i.test(name);
-  } catch {
-    return false;
-  }
-}
 
 export function createPovView(host: HTMLElement, vh: ViewHost): MarblesView {
   return new PovView(host, vh);

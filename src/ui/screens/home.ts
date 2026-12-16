@@ -42,12 +42,11 @@ export function homeScreen(app: App): Screen {
       'data-testid': 'play',
       onclick: () => {
         app.click();
-        if (firstTime) app.startMatch({ tutorial: true });
-        else app.go('play');
+        app.go('modes');
       },
     },
     h('span', { class: 'play-label' }, 'JOGAR'),
-    h('span', { class: 'play-sub' }, firstTime ? 'Primeira partida (com dicas)' : 'Bolinha de Gude'),
+    h('span', { class: 'play-sub' }, firstTime ? 'Escolha a brincadeira (a primeira vem com dicas)' : GAMES.filter((g) => g.status === 'available').map((g) => g.name).join(' · ')),
   );
 
   const resume = cp
