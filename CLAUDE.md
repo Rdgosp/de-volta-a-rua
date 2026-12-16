@@ -16,7 +16,6 @@ Guia rápido para agentes que trabalham neste repositório.
 - Save versionado (`core/storage/saveSchema.ts`): mudou o formato → suba `SAVE_VERSION` e escreva a migração + teste.
 - Sem cobranças, sem loot box, sem pay-to-win. Fichas/Passe ficam desligados.
 - `?debug=1` não é segurança.
-- Não iniciar a Pula-mula antes da validação do protótipo de bolinha (ver `docs/ROADMAP.md`).
 - Textos para o jogador em português do Brasil, linguagem simples.
 
 ## Antes de entregar

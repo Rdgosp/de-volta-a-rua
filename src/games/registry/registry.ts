@@ -1,6 +1,7 @@
 import type { GameDefinition } from '../../core/contracts';
 import { marblesGame } from '../marbles';
 import { kiteGame } from '../kite';
+import { leapfrogGame } from '../leapfrog';
 
 /**
  * Catálogo de brincadeiras. Novas brincadeiras entram aqui como GameDefinition.
@@ -9,7 +10,7 @@ import { kiteGame } from '../kite';
 export const GAMES: GameDefinition[] = [
   marblesGame,
   kiteGame,
-  { id: 'pula-mula', name: 'Pula-mula', tagline: 'Em breve', status: 'coming-soon', icon: '🤸' },
+  leapfrogGame,
   { id: 'piao', name: 'Pião', tagline: 'Em breve', status: 'coming-soon', icon: '🌀' },
 ];
 

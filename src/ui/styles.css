@@ -2069,3 +2069,147 @@ button {
 .ch-stars { color: #d9a520; letter-spacing: 1px; }
 .setup-records { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; opacity: .85; }
 .result-stars { font-size: 2rem; color: #f2c140; letter-spacing: 4px; text-shadow: 0 2px 0 rgba(0,0,0,.2); }
+
+/* ---------- Pula-mula ---------- */
+.leapfrog-scene {
+  touch-action: none;
+  user-select: none;
+}
+.leapfrog-scene .hud-banner {
+  top: 24%;
+}
+.lf-top {
+  pointer-events: none;
+}
+.lf-top .hud-pause {
+  pointer-events: auto;
+}
+.lf-board {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  min-width: 0;
+}
+.lf-main {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.lf-sub {
+  font-size: 0.8rem;
+  opacity: 0.92;
+}
+.lf-cardwrap {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--sab) + 28px);
+  display: grid;
+  place-items: center;
+  padding: 0 14px;
+  pointer-events: none;
+}
+.lf-card {
+  pointer-events: auto;
+  max-width: 380px;
+  padding: 14px 18px;
+  text-align: center;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.lf-card h3 {
+  margin: 0;
+  font-family: var(--font-display);
+}
+.lf-card p {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.lf-card-step {
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+.lf-meter {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: calc(var(--sab) + 40px);
+  transform: translateX(-50%);
+  width: min(78vw, 360px);
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  pointer-events: none;
+}
+.lf-meter-track {
+  position: relative;
+  width: 100%;
+  height: 14px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  overflow: hidden;
+}
+.lf-meter-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(96, 214, 120, 0.85);
+}
+.lf-meter-dot {
+  position: absolute;
+  top: -2px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: #ffd23f;
+  border: 2px solid #fff;
+}
+.lf-meter-label {
+  font-family: var(--font-display);
+  color: #fff;
+  font-size: 0.95rem;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+.lf-meter.now .lf-meter-label {
+  color: #ffd23f;
+  font-size: 1.35rem;
+}
+.lf-steer {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: calc(var(--sab) + 40px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+.lf-steer small {
+  font-family: inherit;
+  font-size: 0.85rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lf-meter.now .lf-meter-label {
+    animation: lf-pulse 0.4s ease-in-out infinite alternate;
+  }
+}
+@keyframes lf-pulse {
+  to {
+    transform: scale(1.12);
+  }
+}

@@ -150,7 +150,7 @@ export function gameSetupScreen(app: App, gameId: string): Screen {
         h(
           'div',
           { class: 'equipped-info' },
-          h('span', { class: 'small muted' }, noun ? `Su${noun.article} ${noun.one}` : 'Equipado'),
+          h('span', { class: 'small muted' }, noun ? `${noun.article === 'a' ? 'Sua' : 'Seu'} ${noun.one}` : 'Equipado'),
           h('strong', {}, eq.name),
           attrBars(effectiveAttributes(eq, findOwned(p, eq.id), skillModifiers(gameId, p.skills?.[gameId])), null, true, gameId),
         ),
