@@ -191,6 +191,11 @@ export function settingsScreen(app: App): Screen {
         'div',
         { class: 'paper settings-group' },
         h('label', { class: 'setting-row' }, h('span', { class: 'setting-text' }, 'Seu apelido'), nameInput),
+        choice('assist', 'Ajuda de iniciante (Pipa e Pula-mula)', [
+          { v: 'auto', t: 'Automática' },
+          { v: 'on', t: 'Sempre' },
+          { v: 'off', t: 'Desligada' },
+        ], 'A ajuda facilita o controle, mas nunca ganha a partida sozinha.'),
         toggle('reducedEffects', 'Menos efeitos', 'Sem tremor de tela e com menos partículas'),
         h('button', { class: 'setting-row link-row', 'data-testid': 'tutorial-again', onclick: () => (app.click(), app.startMatch({ tutorial: true })) }, 'Rever o tutorial', h('span', {}, '›')),
       ),

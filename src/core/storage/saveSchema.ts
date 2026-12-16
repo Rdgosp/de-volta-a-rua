@@ -193,6 +193,7 @@ export function sanitizeProfile(p: any): PlayerProfile {
       cameraEffects: ['full', 'reduced', 'off'].includes(s.cameraEffects) ? s.cameraEffects : 'full',
       handedness: s.handedness === 'left' ? 'left' : 'right',
       skinTone: Math.round(num(s.skinTone, 2, 0, 4)),
+      assist: ['auto', 'on', 'off'].includes(s.assist) ? s.assist : 'auto',
     },
     tutorialDone: p.tutorialDone && typeof p.tutorialDone === 'object' ? { ...p.tutorialDone } : {},
     claimedMatchIds: Array.isArray(p.claimedMatchIds) ? p.claimedMatchIds.filter((x: any) => typeof x === 'string').slice(-200) : [],
